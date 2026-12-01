@@ -136,8 +136,12 @@ course project/
 │   ├── main.py                  FastAPI routes + Playwright capture
 │   └── static/
 │       ├── index.html           UI page
-│       ├── style.css            Styling
-│       ├── app.js               Frontend logic (predict, draw canvas)
+│       ├── css/system.css       Design tokens + reusable primitives
+│       ├── css/site.css         Section styles
+│       ├── js/app.js            Frontend logic (predict, draw canvas)
+│       ├── js/motion.js         Animation layer (GSAP + ScrollTrigger + Lenis)
+│       ├── js/hero-heat.js      Hero gaze heatmap canvas
+│       ├── vendor/              GSAP, ScrollTrigger, Lenis (vendored)
 │       └── examples/sample.jpg  Sample image for “Sample” button
 │
 ├── src/                         All science / training code
@@ -366,14 +370,21 @@ Important internals:
 #### `app/static/index.html`
 Layout: upload / URL form + canvas stage + region chips.
 
-#### `app/static/app.js`
+#### `app/static/js/app.js`
 - Calls `/api/predict` or `/api/sample`  
 - Draws screenshot + heatmap overlay on canvas  
 - Opacity slider, region boxes toggle  
 - Groups region chips into a 3×3 page grid  
+- Announces state changes as `wg:*` document events; it never touches the animation code  
 
-#### `app/static/style.css`
-Visual theme (fonts, panels, colors).
+#### `app/static/js/motion.js` and `app/static/js/hero-heat.js`
+Animation only. `motion.js` listens for the `wg:*` events and drives the intro, scroll scenes,
+pinned pipeline and result reveal. `hero-heat.js` paints the hero's live gaze heatmap.
+If GSAP fails to load or the visitor prefers reduced motion, the page works without them.
+
+#### `app/static/css/system.css` and `app/static/css/site.css`
+`system.css` holds the design tokens (color, type scale, easing) and reusable primitives
+(buttons, glow border, reveals). `site.css` holds the section styles.
 
 ---
 
