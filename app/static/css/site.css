@@ -2472,6 +2472,7 @@ figcaption {
   line-height: 0.82;
   letter-spacing: -0.05em;
   white-space: nowrap;
+  pointer-events: none;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -2510,6 +2511,8 @@ figcaption {
 }
 
 .footer-bottom {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

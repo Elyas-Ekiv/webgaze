@@ -37,7 +37,7 @@
     if (id === "top") {
       event.preventDefault();
       api.scrollTo(0);
-    } else if (api.smooth) {
+    } else if (api.enabled) {
       const target = doc.getElementById(id);
       if (!target) return;
       event.preventDefault();
@@ -79,6 +79,19 @@
       const offset = -(parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
       lenis.scrollTo(target, { offset, duration: 1.3, easing: (t) => 1 - Math.pow(1 - t, 4) });
     };
+  }
+
+  // Refreshing moves the scroll position to measure, which would cut a
+  // scripted scroll short, so layout changes wait until the page is at rest.
+  let lastScrollAt = 0;
+  let refreshTimer = 0;
+  window.addEventListener("scroll", () => (lastScrollAt = performance.now()), { passive: true });
+  function refreshWhenIdle() {
+    window.clearTimeout(refreshTimer);
+    refreshTimer = window.setTimeout(() => {
+      if (performance.now() - lastScrollAt < 180) refreshWhenIdle();
+      else ScrollTrigger.refresh();
+    }, 220);
   }
 
   /* ---------- Primitives ---------- */
@@ -704,13 +717,11 @@
   const demo = $("#demo");
   if (demo) {
     let lastHeight = demo.offsetHeight;
-    let timer = 0;
     new ResizeObserver(() => {
       const height = demo.offsetHeight;
       if (Math.abs(height - lastHeight) < 2) return;
       lastHeight = height;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => ScrollTrigger.refresh(), 240);
+      refreshWhenIdle();
     }).observe(demo);
   }
 

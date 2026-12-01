@@ -97,7 +97,9 @@ html.lenis body {
   height: auto;
 }
 
-html.lenis {
+/* ScrollTrigger measures by jumping the scroll position, which CSS smooth
+   scrolling would turn into an animation. Scripted scrolling takes over. */
+html.motion {
   scroll-behavior: auto;
 }
 
