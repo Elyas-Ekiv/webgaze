@@ -23,6 +23,11 @@
     preview: document.getElementById("preview"),
     clearPreview: document.getElementById("clear-preview"),
     sampleBtn: document.getElementById("sample-btn"),
+    keyBox: document.getElementById("key-box"),
+    apiKey: document.getElementById("api-key"),
+    apiModel: document.getElementById("api-model"),
+    keyStatus: document.getElementById("key-status"),
+    clearKey: document.getElementById("clear-key"),
     url: document.getElementById("url"),
     predictBtn: document.getElementById("predict-btn"),
     status: document.getElementById("status"),
@@ -502,6 +507,64 @@
     link.click();
   }
 
+  function keyStatusText(info) {
+    if (!info || !info.configured) {
+      return "Not saved yet. Explanations use the local model until you save a key.";
+    }
+    if (info.source === "environment") {
+      return `Using the key from the server environment (${info.model}).`;
+    }
+    return `Saved on this server (${info.key_hint}, model ${info.model}). The field stays empty so the key is not shown again.`;
+  }
+
+  async function loadKeyStatus() {
+    try {
+      const res = await fetch("/api/explain-settings");
+      const info = await res.json();
+      if (!res.ok) throw new Error("settings failed");
+      els.keyStatus.textContent = keyStatusText(info);
+      if (info.model) els.apiModel.value = info.model;
+    } catch {
+      els.keyStatus.textContent = "Could not read the saved key.";
+    }
+  }
+
+  async function saveKey(event) {
+    event.preventDefault();
+    const key = els.apiKey.value.trim();
+    els.keyStatus.textContent = "Saving…";
+    try {
+      const res = await fetch("/api/explain-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, model: els.apiModel.value.trim() || "gpt-4o-mini" }),
+      });
+      const info = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(detailMessage(info) || "Could not save the key.");
+      els.apiKey.value = "";
+      els.keyStatus.textContent = keyStatusText(info);
+    } catch (err) {
+      els.keyStatus.textContent = err.message || String(err);
+    }
+  }
+
+  async function clearKey() {
+    els.keyStatus.textContent = "Removing…";
+    try {
+      const res = await fetch("/api/explain-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clear: true }),
+      });
+      const info = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(detailMessage(info) || "Could not remove the key.");
+      els.apiKey.value = "";
+      els.keyStatus.textContent = keyStatusText(info);
+    } catch (err) {
+      els.keyStatus.textContent = err.message || String(err);
+    }
+  }
+
   async function loadInfo() {
     try {
       const res = await fetch("/api/info");
@@ -579,6 +642,9 @@
     if (!state.busy) predictSample();
   });
 
+  els.keyBox.addEventListener("submit", saveKey);
+  els.clearKey.addEventListener("click", clearKey);
+
   els.opacity.addEventListener("input", drawOverlay);
   els.showBoxes.addEventListener("change", drawOverlay);
   els.showHotspots.addEventListener("change", drawOverlay);
@@ -608,4 +674,5 @@
   setWorkflow("input");
   setStatusIdle("Ready when you are.");
   loadInfo();
+  loadKeyStatus();
 })();

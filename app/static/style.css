@@ -381,6 +381,49 @@ main,
 
 .run-block { margin-top: 18px; }
 
+.key-box {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.key-box h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.key-box label {
+  display: block;
+  margin: 12px 0 6px;
+  font-weight: 700;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.key-box input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  font: inherit;
+  background: #fff;
+  color: var(--ink);
+}
+
+.key-box input:focus {
+  outline: 2px solid rgba(15, 107, 92, 0.25);
+  border-color: var(--accent);
+}
+
+.key-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
 .status {
   min-height: 3.2rem;
   margin-top: 12px;

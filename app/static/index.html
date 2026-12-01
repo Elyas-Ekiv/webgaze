@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=wg9" />
+  <link rel="stylesheet" href="/static/style.css?v=wg10" />
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -82,6 +82,19 @@
               <p class="status-idle">Ready when you are.</p>
             </div>
           </div>
+
+          <form class="key-box" id="key-box">
+            <h3>OpenAI key</h3>
+            <p class="hint" id="key-status">Not saved yet. Explanations use the local model until you save a key.</p>
+            <label for="api-key">API key</label>
+            <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-..." />
+            <label for="api-model">Model</label>
+            <input id="api-model" type="text" value="gpt-4o-mini" autocomplete="off" />
+            <div class="key-actions">
+              <button type="submit" class="btn primary" id="save-key">Save key</button>
+              <button type="button" class="linkish" id="clear-key">Remove</button>
+            </div>
+          </form>
         </aside>
 
         <section class="output-pane" id="output">
@@ -201,6 +214,6 @@
     <p id="footer-metrics">Loading model info…</p>
   </footer>
 
-  <script src="/static/app.js?v=wg9"></script>
+  <script src="/static/app.js?v=wg10"></script>
 </body>
 </html>

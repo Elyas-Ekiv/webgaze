@@ -14,10 +14,14 @@ import re
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 _LOCK = threading.Lock()
 _LOCAL = None
 _DEFAULT_LOCAL_MODEL = "Qwen/Qwen2.5-3B-Instruct"
+_DEFAULT_API_BASE = "https://api.openai.com/v1"
+_DEFAULT_API_MODEL = "gpt-4o-mini"
+_SETTINGS = Path(__file__).resolve().parents[1] / "data" / "explain_api.json"
 
 _SYSTEM = (
     "You help a person edit a webpage so the important part gets seen. "
@@ -92,10 +96,77 @@ def _clean_changes(payload: dict, facts: str) -> dict | None:
     return {"summary": summary[:400], "changes": cleaned}
 
 
-def _complete_api(facts: str) -> tuple[str, str]:
-    base = os.environ["EXPLAIN_API_BASE"].rstrip("/")
-    key = os.environ.get("EXPLAIN_API_KEY", "")
-    model = os.environ.get("EXPLAIN_MODEL", "gpt-4o-mini")
+def _read_saved() -> dict:
+    if not _SETTINGS.exists():
+        return {}
+    try:
+        data = json.loads(_SETTINGS.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def resolve_api() -> dict | None:
+    """OpenAI-compatible settings. Environment key wins over the dashboard file."""
+    saved = _read_saved()
+    env_key = os.environ.get("EXPLAIN_API_KEY", "").strip()
+    env_base = os.environ.get("EXPLAIN_API_BASE", "").strip()
+    key = env_key or str(saved.get("key") or "").strip()
+    if not key:
+        return None
+    base = (env_base or str(saved.get("base") or "").strip() or _DEFAULT_API_BASE).rstrip("/")
+    if env_key and os.environ.get("EXPLAIN_MODEL", "").strip():
+        model = os.environ["EXPLAIN_MODEL"].strip()
+    else:
+        model = str(saved.get("model") or "").strip() or _DEFAULT_API_MODEL
+    return {"base": base, "key": key, "model": model, "source": "environment" if env_key else "saved"}
+
+
+def public_api_settings() -> dict:
+    resolved = resolve_api()
+    if resolved is None:
+        return {
+            "configured": False,
+            "base": _DEFAULT_API_BASE,
+            "model": _DEFAULT_API_MODEL,
+            "key_hint": "",
+            "source": "none",
+        }
+    key = resolved["key"]
+    hint = f"saved · ends with {key[-4:]}" if len(key) >= 4 else "saved"
+    return {
+        "configured": True,
+        "base": resolved["base"],
+        "model": resolved["model"],
+        "key_hint": hint,
+        "source": resolved["source"],
+    }
+
+
+def save_api_settings(base: str, key: str, model: str, clear: bool = False) -> dict:
+    """Store the dashboard key. An empty key keeps the one already saved."""
+    current = _read_saved()
+    if clear:
+        stored_key = ""
+    else:
+        stored_key = key.strip() or str(current.get("key") or "")
+    payload = {
+        "base": (base or str(current.get("base") or "") or _DEFAULT_API_BASE).strip().rstrip("/"),
+        "key": stored_key,
+        "model": (model or str(current.get("model") or "") or _DEFAULT_API_MODEL).strip(),
+    }
+    if payload["base"] and not payload["base"].startswith("https://"):
+        raise ValueError("The API address must start with https://")
+    _SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    _SETTINGS.write_text(json.dumps(payload), encoding="utf-8")
+    try:
+        os.chmod(_SETTINGS, 0o600)
+    except OSError:
+        pass
+    return public_api_settings()
+
+
+def _complete_api(facts: str, base: str, key: str, model: str) -> tuple[str, str]:
     body = json.dumps(
         {
             "model": model,
@@ -165,8 +236,9 @@ def write_advice(facts: dict) -> dict | None:
         return None
     try:
         with _LOCK:
-            if os.environ.get("EXPLAIN_API_BASE"):
-                raw, model_name = _complete_api(text)
+            api = resolve_api()
+            if api is not None:
+                raw, model_name = _complete_api(text, api["base"], api["key"], api["model"])
                 source = "api"
             else:
                 raw, model_name = _complete_local(text)

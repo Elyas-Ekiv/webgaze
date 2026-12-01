@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from src.config import IMG_H, IMG_W, RESULTS  # noqa: E402
 from src.data.html_dom import boxes_to_dom, image_to_dom  # noqa: E402
 from src.explain import explain_attention  # noqa: E402
+from src.explain_ai import public_api_settings, save_api_settings  # noqa: E402
 from src.infer import colorize_heatmap, heatmap_for_display, load_checkpoint, predict_bgr  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
@@ -272,6 +273,27 @@ def info():
         except Exception:
             pass
     return payload
+
+
+@app.get("/api/explain-settings")
+def explain_settings():
+    return public_api_settings()
+
+
+@app.post("/api/explain-settings")
+def save_explain_settings(payload: dict = Body(default={})):
+    key = str(payload.get("key") or "")
+    if len(key) > 400 or any(char in key for char in "\r\n"):
+        raise HTTPException(400, "Paste the key as a single line.")
+    try:
+        return save_api_settings(
+            str(payload.get("base") or ""),
+            key,
+            str(payload.get("model") or ""),
+            clear=bool(payload.get("clear")),
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.post("/api/predict")
