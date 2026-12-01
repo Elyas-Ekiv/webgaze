@@ -185,7 +185,16 @@ def _predict(image_bgr: np.ndarray, boxes: list[dict] | None = None, source: str
         for r in regions
     ]
     hotspots = _hotspots(shown, attention_regions)
-    explanation = explain_attention(shown, attention_regions, hotspots, display_mode)
+    explanation = explain_attention(
+        shown,
+        attention_regions,
+        hotspots,
+        display_mode,
+        image_bgr=frame,
+        model=model,
+        device=device,
+        raw_heatmap=heatmap,
+    )
 
     # Upscale demo visuals for clearer UI (model still runs at native size).
     display_scale = 2

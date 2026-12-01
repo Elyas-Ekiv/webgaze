@@ -35,6 +35,9 @@
     showHotspots: document.getElementById("show-hotspots"),
     hotspots: document.getElementById("hotspots"),
     explainBasis: document.getElementById("explain-basis"),
+    xaiMethod: document.getElementById("xai-method"),
+    xaiList: document.getElementById("xai-list"),
+    xaiCounterfactual: document.getElementById("xai-counterfactual"),
     explainSummary: document.getElementById("explain-summary"),
     explainFactors: document.getElementById("explain-factors"),
     explainChanges: document.getElementById("explain-changes"),
@@ -251,9 +254,50 @@
     });
   }
 
+  function renderXai(xai) {
+    const data = xai || {};
+    const attributions = data.attributions || [];
+    els.xaiMethod.textContent = data.method
+      ? `${data.method}. ${data.method_detail || ""}`.trim()
+      : "";
+    els.xaiList.innerHTML = attributions.length
+      ? attributions
+          .map((item) => {
+            const share = Math.max(0, Math.min(100, Number(item.share) || 0));
+            const drop = Number(item.drop);
+            const dropLabel = Number.isFinite(drop) ? drop.toFixed(2) : "—";
+            return `
+            <article class="xai-row">
+              <div class="xai-row-head">
+                <strong>${escapeHtml(item.label || "Region")}</strong>
+                <span>drop ${escapeHtml(dropLabel)}</span>
+              </div>
+              <div class="bar" aria-hidden="true"><span style="width:${share}%"></span></div>
+              <p>${escapeHtml(item.detail || "")}</p>
+            </article>`;
+          })
+          .join("")
+      : "";
+    const cf = data.counterfactual;
+    if (!cf) {
+      els.xaiCounterfactual.hidden = true;
+      els.xaiCounterfactual.innerHTML = "";
+      return;
+    }
+    const before = Number(cf.before);
+    const after = Number(cf.after);
+    els.xaiCounterfactual.hidden = false;
+    els.xaiCounterfactual.innerHTML = `
+      <span class="priority">Counterfactual</span>
+      <h4>${escapeHtml(cf.title || "Edited page")}</h4>
+      <p class="xai-delta">${Number.isFinite(before) ? before.toFixed(2) : "—"} → ${Number.isFinite(after) ? after.toFixed(2) : "—"}</p>
+      <p>${escapeHtml(cf.detail || "")}</p>`;
+  }
+
   function renderExplanation(explanation) {
     const data = explanation || {};
-    els.explainBasis.textContent = data.basis || "Why these regions win, and what to edit on the page.";
+    els.explainBasis.textContent = data.basis || "Remove or move a region, then recompute the map.";
+    renderXai(data.xai);
     els.explainSummary.textContent = data.summary || "";
     const factors = data.factors || [];
     els.explainFactors.innerHTML = factors.map((line) => `<li>${escapeHtml(line)}</li>`).join("");

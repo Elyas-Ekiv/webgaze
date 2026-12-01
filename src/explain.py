@@ -88,11 +88,161 @@ def _same_box(a: dict, b: dict) -> bool:
     )
 
 
+def _box_mean(heatmap: np.ndarray, region: dict) -> float:
+    height, width = heatmap.shape[:2]
+    x = int(np.clip(region.get("x", 0), 0, max(width - 1, 0)))
+    y = int(np.clip(region.get("y", 0), 0, max(height - 1, 0)))
+    rw = int(np.clip(region.get("width", 1), 1, max(width - x, 1)))
+    rh = int(np.clip(region.get("height", 1), 1, max(height - y, 1)))
+    patch = heatmap[y : y + rh, x : x + rw]
+    if patch.size == 0:
+        return 0.0
+    return float(patch.mean())
+
+
+def _indexed(regions: list[dict], heatmap: np.ndarray) -> list[dict]:
+    scored = _score_regions(heatmap, regions)
+    used: set[int] = set()
+    for item in scored:
+        match = None
+        for index, region in enumerate(regions):
+            if index in used:
+                continue
+            if _same_box(item, region):
+                match = index
+                break
+        if match is None:
+            continue
+        used.add(match)
+        item["index"] = match
+    return [item for item in scored if "index" in item]
+
+
+def _xai_layout(heatmap: np.ndarray, regions: list[dict], image_bgr: np.ndarray | None) -> dict:
+    """Leave-one-region-out and one move, recomputed on the gaze map."""
+    from src.infer import layout_demo_heatmap
+
+    scored = _indexed(regions, heatmap)
+    hottest = sorted(scored, key=lambda item: item["mean"], reverse=True)[:3]
+    attributions = []
+    for item in hottest:
+        kept = [region for index, region in enumerate(regions) if index != item["index"]]
+        ablated = layout_demo_heatmap(kept, heatmap.shape, image_bgr)
+        after = _box_mean(ablated, item)
+        drop = item["mean"] - after
+        kind = _label(item["element_type"])
+        zone = item["zone"].replace("-", " ")
+        attributions.append(
+            {
+                "label": f"{kind.capitalize()} · {zone}",
+                "drop": round(drop, 2),
+                "detail": (
+                    f"Removing this {kind} and recomputing the map drops saliency "
+                    f"inside it from {item['mean']:.2f} to {after:.2f}."
+                ),
+            }
+        )
+    peak = max((item["drop"] for item in attributions), default=0.0)
+    for item in attributions:
+        item["share"] = 0 if peak <= 1e-6 else int(round(100 * max(item["drop"], 0.0) / peak))
+
+    counterfactual = None
+    cold = [
+        item
+        for item in scored
+        if item["element_type"] != "background" and item["mean"] < 0.45 and item["area_pct"] >= 4
+    ]
+    cold.sort(key=lambda item: item["area_pct"], reverse=True)
+    if cold:
+        target = cold[0]
+        moved = [dict(region) for region in regions]
+        box = dict(moved[target["index"]])
+        height, width = heatmap.shape[:2]
+        box["y"] = int(0.08 * height)
+        box["x"] = int(np.clip(width / 2 - box["width"] / 2, 0, max(width - box["width"], 0)))
+        moved[target["index"]] = box
+        edited = layout_demo_heatmap(moved, heatmap.shape, image_bgr)
+        after = _box_mean(edited, box)
+        kind = _label(target["element_type"])
+        counterfactual = {
+            "title": f"Move the {kind} to the top center",
+            "before": round(target["mean"], 2),
+            "after": round(after, 2),
+            "detail": (
+                f"That {kind} now averages {target['mean']:.2f}. "
+                f"Recomputing the map with it at the top center makes it {after:.2f}."
+            ),
+        }
+    return {
+        "method": "Leave-one-region-out",
+        "method_detail": "Each bar is the drop in saliency after that region is removed and the gaze map is drawn again.",
+        "attributions": attributions,
+        "counterfactual": counterfactual,
+    }
+
+
+def _xai_model(heatmap: np.ndarray, regions: list[dict], image_bgr: np.ndarray, model, device) -> dict:
+    """Occlusion sensitivity: cover a region's pixels and rerun the network."""
+    import cv2
+
+    from src.infer import predict_bgr
+
+    frame = cv2.resize(image_bgr, (heatmap.shape[1], heatmap.shape[0]), interpolation=cv2.INTER_AREA)
+    scored = _indexed(regions, heatmap)
+    hottest = sorted(scored, key=lambda item: item["mean"], reverse=True)[:3]
+    attributions = []
+    for item in hottest:
+        covered = frame.copy()
+        x, y, rw, rh = item["x"], item["y"], item["width"], item["height"]
+        patch = covered[y : y + rh, x : x + rw]
+        if patch.size == 0:
+            continue
+        covered[y : y + rh, x : x + rw] = patch.mean(axis=(0, 1))
+        occluded, _regions = predict_bgr(model, covered, device, regions)
+        after = _box_mean(occluded, item)
+        before = _box_mean(heatmap, item)
+        drop = before - after
+        kind = _label(item["element_type"])
+        zone = item["zone"].replace("-", " ")
+        attributions.append(
+            {
+                "label": f"{kind.capitalize()} · {zone}",
+                "drop": round(drop, 2),
+                "detail": (
+                    f"Covering the pixels in this {kind} and running the model again "
+                    f"changes saliency there from {before:.2f} to {after:.2f}."
+                ),
+            }
+        )
+    peak = max((item["drop"] for item in attributions), default=0.0)
+    for item in attributions:
+        item["share"] = 0 if peak <= 1e-6 else int(round(100 * max(item["drop"], 0.0) / peak))
+    return {
+        "method": "Occlusion sensitivity",
+        "method_detail": "Each bar is how much the model’s saliency falls when that region’s pixels are covered.",
+        "attributions": attributions,
+        "counterfactual": None,
+    }
+
+
+def _xai(heatmap, regions, display_mode, image_bgr=None, model=None, device=None, raw_heatmap=None) -> dict:
+    if display_mode != "layout_demo" and model is not None and image_bgr is not None and regions:
+        source = raw_heatmap if raw_heatmap is not None else heatmap
+        return _xai_model(np.asarray(source, dtype=np.float32), regions, image_bgr, model, device)
+    # Regions already include the boxes the map was drawn from. Passing the image
+    # again would recover extra boxes and undo the removal.
+    return _xai_layout(heatmap, regions, None)
+
+
 def explain_attention(
     heatmap: np.ndarray,
     regions: list[dict] | None,
     hotspots: list[dict] | None = None,
     display_mode: str = "model",
+    image_bgr: np.ndarray | None = None,
+    model=None,
+    device=None,
+    raw_heatmap: np.ndarray | None = None,
 ) -> dict:
     """Build a short explanation and a few evidence-backed page changes."""
     heat = np.asarray(heatmap, dtype=np.float32)
@@ -231,10 +381,20 @@ def explain_attention(
 
     summary_bits = factors[:2]
     summary = " ".join(summary_bits) if summary_bits else "The map did not yield a strong regional pattern."
+    xai = _xai(
+        heat,
+        list(regions or []),
+        display_mode,
+        image_bgr=image_bgr,
+        model=model,
+        device=device,
+        raw_heatmap=raw_heatmap,
+    )
 
     return {
         "basis": basis,
         "summary": summary,
         "factors": factors[:4],
         "changes": unique,
+        "xai": xai,
     }
