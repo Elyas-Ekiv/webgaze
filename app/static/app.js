@@ -34,6 +34,10 @@
     showBoxes: document.getElementById("show-boxes"),
     showHotspots: document.getElementById("show-hotspots"),
     hotspots: document.getElementById("hotspots"),
+    explainBasis: document.getElementById("explain-basis"),
+    explainSummary: document.getElementById("explain-summary"),
+    explainFactors: document.getElementById("explain-factors"),
+    explainChanges: document.getElementById("explain-changes"),
     structureCounts: document.getElementById("structure-counts"),
     domToggle: document.getElementById("dom-toggle"),
     domPanel: document.getElementById("dom-panel"),
@@ -125,6 +129,14 @@
       })
       .join("");
     els.status.innerHTML = `<ol class="status-steps">${items}</ol>`;
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
   }
 
   function prettyType(type) {
@@ -225,6 +237,7 @@
           <span class="label">${prettyType(h.element_type)}</span>
           <span class="zone">${zone}</span>
           <span class="meta-line">${h.area_pct ?? "—"}% of page</span>
+          ${h.why ? `<span class="why">${escapeHtml(h.why)}</span>` : ""}
           <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
         </button>`;
       })
@@ -236,6 +249,28 @@
         selectHotspot(state.activeHotspot === idx ? -1 : idx);
       });
     });
+  }
+
+  function renderExplanation(explanation) {
+    const data = explanation || {};
+    els.explainBasis.textContent = data.basis || "Why these regions win, and what to edit on the page.";
+    els.explainSummary.textContent = data.summary || "";
+    const factors = data.factors || [];
+    els.explainFactors.innerHTML = factors.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+    const changes = data.changes || [];
+    els.explainChanges.innerHTML = changes.length
+      ? changes
+          .map(
+            (item) => `
+            <article class="change-card">
+              <span class="priority">${escapeHtml(item.priority || "Next")}</span>
+              <h4>${escapeHtml(item.title || "Change")}</h4>
+              <p class="change-why">${escapeHtml(item.why || "")}</p>
+              <p class="change-do"><strong>Change: </strong>${escapeHtml(item.change || "")}</p>
+            </article>`
+          )
+          .join("")
+      : `<article class="change-card"><h4>No change suggested</h4><p>The map did not single out a region to edit.</p></article>`;
   }
 
   function renderStructure(counts) {
@@ -301,6 +336,7 @@
     els.sourceBadge.textContent = `${sourceMap[payload.source] || payload.source || "predict"} · ${modeLabel}`;
 
     renderHotspots(payload.hotspots);
+    renderExplanation(payload.explanation);
     renderStructure(payload.region_counts);
     els.domHtml.textContent = payload.html_dom || "(empty)";
 

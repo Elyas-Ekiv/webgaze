@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.config import IMG_H, IMG_W, RESULTS  # noqa: E402
 from src.data.html_dom import boxes_to_dom, image_to_dom  # noqa: E402
+from src.explain import explain_attention  # noqa: E402
 from src.infer import colorize_heatmap, heatmap_for_display, load_checkpoint, predict_bgr  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
@@ -184,6 +185,7 @@ def _predict(image_bgr: np.ndarray, boxes: list[dict] | None = None, source: str
         for r in regions
     ]
     hotspots = _hotspots(shown, attention_regions)
+    explanation = explain_attention(shown, attention_regions, hotspots, display_mode)
 
     # Upscale demo visuals for clearer UI (model still runs at native size).
     display_scale = 2
@@ -206,6 +208,7 @@ def _predict(image_bgr: np.ndarray, boxes: list[dict] | None = None, source: str
         "regions": region_payload,
         "region_counts": _region_counts(region_payload),
         "hotspots": hotspot_payload,
+        "explanation": explanation,
         "structure_mode": "live_dom" if boxes else "image_to_dom",
     }
 

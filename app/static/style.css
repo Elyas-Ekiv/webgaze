@@ -670,6 +670,65 @@ main,
   cursor: default;
 }
 
+.hotspots .why {
+  color: var(--ink);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.explain-summary {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+}
+
+.explain-factors {
+  margin: 0 0 14px;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.explain-factors li + li { margin-top: 4px; }
+
+.changes {
+  display: grid;
+  gap: 10px;
+}
+
+.change-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.change-card .priority {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.change-card h4 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.change-card p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.change-card .change-why { color: var(--muted); }
+
+.change-card .change-do { margin-top: 6px; }
+
 .split-panels {
   display: grid;
   grid-template-columns: 1fr 1fr;
