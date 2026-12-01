@@ -421,15 +421,15 @@
     }
     setBusy(true);
     setWorkflow("run");
-    setStatusSteps(["Reading image", "Building structure", "Predicting attention"], 0);
+    setStatusSteps(["Reading image", "Asking the explanation model", "Ready"], 0);
     const body = new FormData();
     body.append("file", state.file);
     try {
-      setStatusSteps(["Reading image", "Building structure", "Predicting attention"], 1);
+      setStatusSteps(["Reading image", "Asking the explanation model", "Ready"], 1);
       const res = await fetch("/api/predict", { method: "POST", body });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(detailMessage(data) || "Prediction failed.");
-      setStatusSteps(["Reading image", "Building structure", "Predicting attention"], 3);
+      setStatusSteps(["Reading image", "Asking the explanation model", "Ready"], 3);
       await showResult(data);
       setStatusIdle("Done — explore the overlay and hot zones.");
     } catch (err) {
@@ -473,13 +473,13 @@
     setMode("screenshot");
     setBusy(true);
     setWorkflow("run");
-    setStatusSteps(["Loading sample", "Building structure", "Predicting attention"], 0);
+    setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 0);
     try {
-      setStatusSteps(["Loading sample", "Building structure", "Predicting attention"], 1);
+      setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 1);
       const res = await fetch("/api/sample");
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(detailMessage(data) || "Sample failed.");
-      setStatusSteps(["Loading sample", "Building structure", "Predicting attention"], 3);
+      setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 3);
       await showResult(data);
       setStatusIdle("Done — sample heatmap ready.");
     } catch (err) {

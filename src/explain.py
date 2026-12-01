@@ -234,6 +234,53 @@ def _xai(heatmap, regions, display_mode, image_bgr=None, model=None, device=None
     return _xai_layout(heatmap, regions, None)
 
 
+def _advice_from_model(display_mode, top, mid, bottom, hot, cold_content, xai) -> dict | None:
+    from src.explain_ai import write_advice
+
+    lines = [
+        f"Display: {display_mode}.",
+        f"Page bands now: top third {top:.2f}, middle {mid:.2f}, bottom third {bottom:.2f}.",
+        f"{len(hot)} regions are hot at once (mean at least 0.55).",
+    ]
+    for item in (xai or {}).get("attributions") or []:
+        detail = item.get("detail") or ""
+        lines.append(f"{item.get('label')}: drop {item.get('drop')}. {detail}")
+    counter = (xai or {}).get("counterfactual") or {}
+    if counter:
+        first_title = str(counter.get("title") or "Move the skipped block")
+        first_action = "Move that block to the top center of the page."
+        lines.append(
+            f"Edit 1 title: {first_title}."
+            f" Fact: that block averages {counter.get('before')} now and {counter.get('after')} after the move."
+        )
+    elif cold_content:
+        skipped = cold_content[0]
+        first_title = "Break up the skipped block"
+        first_action = "Break that block into a short heading plus one image."
+        lines.append(
+            f"Edit 1 title: {first_title}."
+            f" Fact: a {_label(skipped['element_type'])} covering {skipped['area_pct']:.1f}% "
+            f"in the {skipped['zone'].replace('-', ' ')} now averages {skipped['mean']:.2f}."
+        )
+    else:
+        first_title = "Give the page one starting point"
+        first_action = "Add one high-contrast heading or button in the upper center."
+        lines.append(f"Edit 1 title: {first_title}. Fact: no region is clearly hotter than the rest.")
+    second_title = "Leave one obvious place to look"
+    second_action = "Keep one primary heading or button, and make the other hot regions quieter."
+    lines.append(
+        f"Edit 2 title: {second_title}. Fact: {len(hot)} regions average at least 0.55 at once."
+    )
+    lines.append("Write the summary and a why sentence for each edit. Keep both titles.")
+    return write_advice(
+        {
+            "lines": lines,
+            "titles": [first_title, second_title],
+            "actions": [first_action, second_action],
+        }
+    )
+
+
 def explain_attention(
     heatmap: np.ndarray,
     regions: list[dict] | None,
@@ -390,6 +437,14 @@ def explain_attention(
         device=device,
         raw_heatmap=raw_heatmap,
     )
+    advice = _advice_from_model(display_mode, top, mid, bottom, hot, cold_content, xai)
+    ai = None
+    if advice is not None:
+        ai = advice
+        summary = advice["summary"]
+        unique = advice["changes"]
+        where = "an explanation API" if advice["source"] == "api" else advice["model"]
+        basis = f"Page edits written by {where} from the measured saliency drops."
 
     return {
         "basis": basis,
@@ -397,4 +452,5 @@ def explain_attention(
         "factors": factors[:4],
         "changes": unique,
         "xai": xai,
+        "ai": ai,
     }

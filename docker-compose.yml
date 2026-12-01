@@ -3,5 +3,9 @@ services:
     build: .
     ports:
       - "8000:8000"
+    environment:
+      EXPLAIN_API_BASE: ${EXPLAIN_API_BASE:-}
+      EXPLAIN_API_KEY: ${EXPLAIN_API_KEY:-}
+      EXPLAIN_MODEL: ${EXPLAIN_MODEL:-Qwen/Qwen2.5-3B-Instruct}
     volumes:
       - ./models:/app/models:ro
