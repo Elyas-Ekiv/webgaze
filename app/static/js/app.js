@@ -1,9 +1,12 @@
+/* WebGaze demo logic: input, prediction requests, result rendering.
+   Motion lives in motion.js. This file only announces state through `wg:*`
+   events and asks `WGMotion` to smooth layout changes when it is available. */
 (() => {
   const TYPE_COLORS = {
-    header: "#0f6b5c",
-    text_or_content: "#1a5fbf",
-    layout_region: "#b86b00",
-    background: "#6a756f",
+    header: "#ff6a3d",
+    text_or_content: "#5aa2ff",
+    layout_region: "#ffc247",
+    background: "#a29fae",
   };
 
   const TYPE_LABELS = {
@@ -14,7 +17,9 @@
   };
 
   const els = {
+    seg: document.getElementById("seg"),
     modeTabs: [...document.querySelectorAll(".mode-tab")],
+    modePanels: document.getElementById("mode-panels"),
     modeScreenshot: document.getElementById("mode-screenshot"),
     modeUrl: document.getElementById("mode-url"),
     dropzone: document.getElementById("dropzone"),
@@ -35,6 +40,7 @@
     results: document.getElementById("results"),
     modelBadge: document.getElementById("model-badge"),
     sourceBadge: document.getElementById("source-badge"),
+    weightsNote: document.getElementById("weights-note"),
     opacity: document.getElementById("opacity"),
     showBoxes: document.getElementById("show-boxes"),
     showHotspots: document.getElementById("show-hotspots"),
@@ -49,6 +55,7 @@
     explainFactors: document.getElementById("explain-factors"),
     explainChanges: document.getElementById("explain-changes"),
     structureCounts: document.getElementById("structure-counts"),
+    domBlock: document.getElementById("dom-block"),
     domToggle: document.getElementById("dom-toggle"),
     domPanel: document.getElementById("dom-panel"),
     domHtml: document.getElementById("dom-html"),
@@ -71,17 +78,30 @@
     payload: null,
     images: { screenshot: null, heatmap: null },
     activeHotspot: -1,
+    hoverHotspot: -1,
     busy: false,
     phase: "input",
   };
 
+  function emit(name, detail = {}) {
+    document.dispatchEvent(new CustomEvent(`wg:${name}`, { detail }));
+  }
+
+  function transition(container, mutate) {
+    const motion = window.WGMotion;
+    if (motion && motion.transition) motion.transition(container, mutate);
+    else mutate();
+  }
+
+  function scrollToEl(target) {
+    if (!target) return;
+    const motion = window.WGMotion;
+    if (motion && motion.scrollTo) motion.scrollTo(target);
+    else target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function setWorkflow(phase) {
     state.phase = phase;
-    const map = {
-      input: els.stepInput,
-      run: els.stepRun,
-      output: els.stepOutput,
-    };
     [els.stepInput, els.stepRun, els.stepOutput].forEach((el) => {
       el.classList.remove("active", "done");
     });
@@ -101,31 +121,41 @@
       els.stepRun.disabled = false;
       els.stepOutput.disabled = false;
     }
+    document.body.dataset.phase = phase;
+    emit("phase", { phase });
   }
 
   function setMode(mode) {
+    const changed = state.mode !== mode;
     state.mode = mode;
+    els.seg.dataset.mode = mode;
     els.modeTabs.forEach((tab) => {
       const active = tab.dataset.mode === mode;
       tab.classList.toggle("active", active);
       tab.setAttribute("aria-selected", active ? "true" : "false");
     });
-    els.modeScreenshot.classList.toggle("hidden", mode !== "screenshot");
-    els.modeUrl.classList.toggle("hidden", mode !== "url");
+    const apply = () => {
+      els.modeScreenshot.classList.toggle("hidden", mode !== "screenshot");
+      els.modeUrl.classList.toggle("hidden", mode !== "url");
+    };
+    if (changed) transition(els.modePanels, apply);
+    else apply();
   }
 
   function setBusy(busy) {
     state.busy = busy;
     els.predictBtn.disabled = busy;
     els.sampleBtn.disabled = busy;
+    document.body.classList.toggle("is-busy", busy);
+    emit("busy", { busy });
   }
 
   function setStatusIdle(message) {
-    els.status.innerHTML = `<p class="status-idle">${message}</p>`;
+    els.status.innerHTML = `<p class="status-idle">${escapeHtml(message)}</p>`;
   }
 
   function setStatusError(message) {
-    els.status.innerHTML = `<p class="status-error">${message}</p>`;
+    els.status.innerHTML = `<p class="status-error">${escapeHtml(message)}</p>`;
     setWorkflow("input");
   }
 
@@ -135,7 +165,7 @@
         let cls = "";
         if (i < activeIndex) cls = "done";
         else if (i === activeIndex) cls = "active";
-        return `<li class="${cls}"><span class="dot"></span><span>${label}</span></li>`;
+        return `<li class="${cls}"><span class="dot"></span><span>${escapeHtml(label)}</span></li>`;
       })
       .join("");
     els.status.innerHTML = `<ol class="status-steps">${items}</ol>`;
@@ -151,6 +181,10 @@
 
   function prettyType(type) {
     return TYPE_LABELS[type] || String(type || "region").replaceAll("_", " ");
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, "0");
   }
 
   function loadImage(src) {
@@ -176,8 +210,12 @@
     const shot = state.images.screenshot;
     const heat = state.images.heatmap;
     const ctx = canvas.getContext("2d");
-    canvas.width = shot.naturalWidth || shot.width;
-    canvas.height = shot.naturalHeight || shot.height;
+    const width = shot.naturalWidth || shot.width;
+    const height = shot.naturalHeight || shot.height;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(shot, 0, 0);
     ctx.globalAlpha = Number(els.opacity.value) / 100;
@@ -188,7 +226,7 @@
       for (const region of state.payload.regions) {
         ctx.strokeStyle = TYPE_COLORS[region.element_type] || "#ffffff";
         ctx.lineWidth = 2;
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.6;
         ctx.strokeRect(region.x, region.y, region.width, region.height);
       }
       ctx.globalAlpha = 1;
@@ -197,22 +235,24 @@
     const hotspots = state.payload?.hotspots || [];
     if (els.showHotspots.checked && hotspots.length) {
       hotspots.forEach((h, i) => {
-        const active = state.activeHotspot === i;
-        const color = TYPE_COLORS[h.element_type] || "#0f6b5c";
+        const active = state.activeHotspot === i || state.hoverHotspot === i;
+        const color = TYPE_COLORS[h.element_type] || "#ffc247";
         ctx.strokeStyle = color;
-        ctx.lineWidth = active ? 3 : 2;
+        ctx.lineWidth = active ? 4 : 2;
         ctx.strokeRect(h.x + 0.5, h.y + 0.5, h.width, h.height);
         if (active) {
-          ctx.fillStyle = "rgba(15, 107, 92, 0.18)";
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = color;
           ctx.fillRect(h.x, h.y, h.width, h.height);
+          ctx.globalAlpha = 1;
         }
-        const badge = 20;
+        const badge = 22;
         const bx = Math.min(h.x + 4, canvas.width - badge - 2);
         const by = Math.max(2, h.y - 2);
         ctx.fillStyle = color;
         ctx.fillRect(bx, by, badge, badge);
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "700 12px Figtree, sans-serif";
+        ctx.fillStyle = "#050507";
+        ctx.font = "700 12px 'JetBrains Mono', ui-monospace, monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(i + 1), bx + badge / 2, by + badge / 2 + 0.5);
@@ -224,11 +264,19 @@
     state.activeHotspot = index;
     [...els.hotspots.querySelectorAll(".cell")].forEach((cell, i) => {
       cell.classList.toggle("active", i === index);
+      cell.setAttribute("aria-pressed", i === index ? "true" : "false");
     });
     drawOverlay();
   }
 
+  function hoverHotspot(index) {
+    if (state.hoverHotspot === index) return;
+    state.hoverHotspot = index;
+    drawOverlay();
+  }
+
   function renderHotspots(hotspots) {
+    state.hoverHotspot = -1;
     if (!hotspots?.length) {
       els.hotspots.innerHTML =
         `<div class="cell empty"><span class="label">No distinct hot zones found</span></div>`;
@@ -239,22 +287,24 @@
         const pct = Math.round((h.relative ?? h.score) * 100);
         const zone = (h.zone || "region").replaceAll("-", " ");
         return `
-        <button type="button" class="cell" role="listitem" data-index="${i}" data-type="${h.element_type}">
-          <div class="cell-top">
-            <span class="rank">${i + 1}</span>
-          </div>
-          <span class="label">${prettyType(h.element_type)}</span>
-          <span class="zone">${zone}</span>
+        <button type="button" class="cell glow" role="listitem" aria-pressed="false" data-index="${i}" data-type="${escapeHtml(h.element_type)}" data-cursor="mark" data-reveal="pop" style="--i:${i}">
+          <span class="rank">${pad2(i + 1)}</span>
+          <span class="label">${escapeHtml(prettyType(h.element_type))}</span>
+          <span class="zone">${escapeHtml(zone)}</span>
           <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
         </button>`;
       })
       .join("");
 
     [...els.hotspots.querySelectorAll(".cell[data-index]")].forEach((cell) => {
+      const idx = Number(cell.dataset.index);
       cell.addEventListener("click", () => {
-        const idx = Number(cell.dataset.index);
         selectHotspot(state.activeHotspot === idx ? -1 : idx);
       });
+      cell.addEventListener("pointerenter", () => hoverHotspot(idx));
+      cell.addEventListener("pointerleave", () => hoverHotspot(-1));
+      cell.addEventListener("focus", () => hoverHotspot(idx));
+      cell.addEventListener("blur", () => hoverHotspot(-1));
     });
   }
 
@@ -313,8 +363,8 @@
           .map((item, index) => {
             const detail = item.detail || item.why || item.change || "";
             return `
-            <article class="change-card">
-              <span class="priority">${index + 1}</span>
+            <article class="change-card glow" data-reveal="pop" style="--i:${index}">
+              <span class="priority">${pad2(index + 1)}</span>
               <h4>${escapeHtml(item.title || "Change")}</h4>
               <p>${escapeHtml(detail)}</p>
             </article>`;
@@ -332,7 +382,7 @@
     els.structureCounts.innerHTML = entries
       .map(
         ([type, count]) =>
-          `<span data-type="${type}">${prettyType(type)} · ${count}</span>`
+          `<span data-type="${escapeHtml(type)}">${escapeHtml(prettyType(type))} · ${escapeHtml(count)}</span>`
       )
       .join("");
   }
@@ -352,7 +402,7 @@
     drawOverlay();
 
     els.modelBadge.textContent = `Model · ${payload.model || "—"}`;
-    const weightsNote = document.getElementById("weights-note");
+    const weightsNote = els.weightsNote;
     const layoutDemo = payload.display === "layout_demo";
     if (els.heatmapCaption) {
       els.heatmapCaption.textContent = layoutDemo
@@ -393,19 +443,20 @@
     els.emptyState.classList.add("hidden");
     els.results.classList.remove("hidden");
     setWorkflow("output");
-    els.results.scrollIntoView({ behavior: "smooth", block: "start" });
+    emit("result", { payload });
+    scrollToEl(els.results.parentElement);
   }
 
-  function setPreview(file) {
+  async function setPreview(file) {
     clearPreviewUrl();
     state.file = file;
-    if (!file) {
-      els.previewWrap.classList.add("hidden");
-      return;
-    }
+    if (!file) return;
     state.previewUrl = URL.createObjectURL(file);
     els.preview.src = state.previewUrl;
-    els.previewWrap.classList.remove("hidden");
+    // Wait for the pixels so the pane grows to the image's real height in one move.
+    if (els.preview.decode) await els.preview.decode().catch(() => {});
+    if (state.file !== file) return;
+    transition(els.modeScreenshot, () => els.previewWrap.classList.remove("hidden"));
     setWorkflow("input");
   }
 
@@ -518,12 +569,17 @@
     return `Saved on this server (${info.key_hint}, model ${info.model}). The field stays empty so the key is not shown again.`;
   }
 
+  function showKeyInfo(info) {
+    els.keyStatus.textContent = keyStatusText(info);
+    els.keyBox.classList.toggle("is-set", Boolean(info && info.configured));
+  }
+
   async function loadKeyStatus() {
     try {
       const res = await fetch("/api/explain-settings");
       const info = await res.json();
       if (!res.ok) throw new Error("settings failed");
-      els.keyStatus.textContent = keyStatusText(info);
+      showKeyInfo(info);
       if (info.model) els.apiModel.value = info.model;
     } catch {
       els.keyStatus.textContent = "Could not read the saved key.";
@@ -543,7 +599,7 @@
       const info = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(detailMessage(info) || "Could not save the key.");
       els.apiKey.value = "";
-      els.keyStatus.textContent = keyStatusText(info);
+      showKeyInfo(info);
     } catch (err) {
       els.keyStatus.textContent = err.message || String(err);
     }
@@ -560,10 +616,17 @@
       const info = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(detailMessage(info) || "Could not remove the key.");
       els.apiKey.value = "";
-      els.keyStatus.textContent = keyStatusText(info);
+      showKeyInfo(info);
     } catch (err) {
       els.keyStatus.textContent = err.message || String(err);
     }
+  }
+
+  function metricTile(label, value, decimals) {
+    const numeric = decimals != null && value != null && Number.isFinite(Number(value));
+    const shown = numeric ? Number(value).toFixed(decimals) : value ?? "—";
+    const count = numeric ? ` data-count="${Number(value)}" data-decimals="${decimals}"` : "";
+    return `<div class="metric"><span class="metric-k">${escapeHtml(label)}</span><span class="metric-v"${count}>${escapeHtml(shown)}</span></div>`;
   }
 
   async function loadInfo() {
@@ -573,20 +636,22 @@
       if (!res.ok) throw new Error("info failed");
       const m = info.metrics || {};
       const model = info.model || m.best_model || "—";
-      const cc = m.CC != null ? Number(m.CC).toFixed(4) : "—";
-      const auc = m["AUC-Judd"] != null ? Number(m["AUC-Judd"]).toFixed(4) : "—";
-      const n = info.fiwi_images != null ? info.fiwi_images : "—";
       const ck = info.checkpoint_note
         ? info.checkpoint_note
         : info.checkpoint
           ? "checkpoint ready"
           : "checkpoint missing";
       els.footerMetrics.innerHTML =
-        `<strong>WebGaze</strong> · reported best model <strong>${model}</strong> · FiWi CC ${cc}, AUC-Judd ${auc} (${n} images) · ${ck}`;
+        metricTile("Reported best model", model) +
+        metricTile("FiWi CC", m.CC, 4) +
+        metricTile("AUC-Judd", m["AUC-Judd"], 4) +
+        metricTile("FiWi images", info.fiwi_images, 0) +
+        `<div class="metric wide"><span class="metric-k">Checkpoint</span><span class="metric-v">${escapeHtml(ck)}</span></div>`;
       if (!info.sample_ready) {
         els.sampleBtn.disabled = true;
         els.sampleBtn.title = "Sample image not found";
       }
+      emit("info", { info });
     } catch {
       els.footerMetrics.textContent =
         "WebGaze · model metrics unavailable (is the API running?)";
@@ -628,7 +693,7 @@
   });
 
   els.clearPreview.addEventListener("click", () => {
-    clearPreviewUrl();
+    transition(els.modeScreenshot, clearPreviewUrl);
     setStatusIdle("Ready when you are.");
     setWorkflow("input");
   });
@@ -637,6 +702,10 @@
     if (state.busy) return;
     if (state.mode === "url") predictUrl();
     else predictUpload();
+  });
+
+  els.url.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !state.busy) predictUrl();
   });
 
   els.sampleBtn.addEventListener("click", () => {
@@ -651,9 +720,11 @@
   els.showHotspots.addEventListener("change", drawOverlay);
 
   els.domToggle.addEventListener("click", () => {
-    const open = els.domPanel.classList.toggle("hidden") === false;
-    els.domToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    els.domToggle.querySelector(".chevron").textContent = open ? "−" : "+";
+    transition(els.domBlock, () => {
+      const open = els.domPanel.classList.toggle("hidden") === false;
+      els.domToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      els.domToggle.querySelector(".chevron").textContent = open ? "−" : "+";
+    });
   });
 
   els.dlOverlay.addEventListener("click", () => {
@@ -666,8 +737,7 @@
   document.querySelectorAll(".step[data-jump]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.disabled) return;
-      const target = document.getElementById(btn.dataset.jump);
-      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      scrollToEl(document.getElementById(btn.dataset.jump));
     });
   });
 
