@@ -24,16 +24,17 @@ _DEFAULT_API_MODEL = "gpt-4o-mini"
 _SETTINGS = Path(__file__).resolve().parents[1] / "data" / "explain_api.json"
 
 _SYSTEM = (
-    "You help a person edit a webpage so the important part gets seen. "
-    "You receive measurements from an explainable saliency check. "
+    "You explain a webpage to the person who can edit it. "
+    "You can see the screenshot and a study of where attention goes. "
+    "Write in plain sentences. Name the headings, buttons, pictures, and offers you can see. "
+    "Do not use the words saliency, heatmap, drop, mean, or band. "
     "Reply with JSON only, no markdown. "
-    'Schema: {"summary": string, "changes": [{"title": string, "why": string}]}. '
-    "Write exactly 2 changes. The actions are already decided, so only explain them. "
-    "The summary is one sentence that names the first edit and includes one decimal. "
-    "Each why is one full sentence and must include a decimal copied from the measurements, "
-    'for example "That block averages 0.33 now and 0.62 after the move." '
-    "Do not invent regions or numbers. Do not change the edit titles you are given. "
-    "A score labeled now is the current score. A score labeled after the move is the result of that move."
+    '{"page": string, "look": string, "edits": [{"title": string, "detail": string}]}. '
+    "page says what the screenshot is, in 2 to 4 sentences. "
+    "look says where a visitor looks first, what they notice next, and what they skip, in 2 to 4 sentences. "
+    "Write exactly 3 edits. Each title is a short action. "
+    "Each detail says what to change and why a visitor would then see the important part. "
+    "Use the study as evidence. Mention a number only when it makes the sentence clearer."
 )
 
 
@@ -166,31 +167,73 @@ def save_api_settings(base: str, key: str, model: str, clear: bool = False) -> d
     return public_api_settings()
 
 
-def _complete_api(facts: str, base: str, key: str, model: str) -> tuple[str, str]:
-    body = json.dumps(
-        {
-            "model": model,
-            "temperature": 0,
-            "max_tokens": 220,
-            "messages": [
-                {"role": "system", "content": _SYSTEM},
-                {"role": "user", "content": f"Measurements:\n{facts}\n\nWrite the JSON now."},
-            ],
-        }
-    ).encode()
+def _image_data_url(image_bgr) -> str | None:
+    if image_bgr is None:
+        return None
+    import base64
+
+    import cv2
+
+    image = image_bgr
+    height, width = image.shape[:2]
+    if width > 960:
+        scale = 960.0 / float(width)
+        image = cv2.resize(image, (960, max(1, int(height * scale))), interpolation=cv2.INTER_AREA)
+    ok, encoded = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
+    if not ok:
+        return None
+    return "data:image/jpeg;base64," + base64.b64encode(encoded.tobytes()).decode("ascii")
+
+
+def _post_chat(base: str, key: str, body: dict) -> str:
     request = urllib.request.Request(
         f"{base}/chat/completions",
-        data=body,
+        data=json.dumps(body).encode(),
         headers={
             "Content-Type": "application/json",
             **({"Authorization": f"Bearer {key}"} if key else {}),
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=40) as response:
-        payload = json.loads(response.read().decode())
-    text = payload["choices"][0]["message"]["content"]
-    return str(text), model
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            payload = json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        if exc.code == 400 and "response_format" in body:
+            retry = dict(body)
+            retry.pop("response_format", None)
+            return _post_chat(base, key, retry)
+        if exc.code in {401, 403}:
+            raise ValueError("OpenAI refused the saved key. Save the key again, then run the page once more.") from exc
+        raise ValueError(f"OpenAI could not write the explanation (status {exc.code}).") from exc
+    return str(payload["choices"][0]["message"]["content"])
+
+
+def _complete_api(facts: str, base: str, key: str, model: str, image_bgr=None) -> tuple[str, str]:
+    content: object
+    image_url = _image_data_url(image_bgr)
+    if image_url:
+        content = [
+            {"type": "text", "text": facts},
+            {"type": "image_url", "image_url": {"url": image_url}},
+        ]
+    else:
+        content = facts
+    text = _post_chat(
+        base,
+        key,
+        {
+            "model": model,
+            "temperature": 0.2,
+            "max_tokens": 700,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": _SYSTEM},
+                {"role": "user", "content": content},
+            ],
+        },
+    )
+    return text, model
 
 
 def _local_bundle():
@@ -221,7 +264,7 @@ def _complete_local(facts: str) -> tuple[str, str]:
     with torch.inference_mode():
         output = model.generate(
             **inputs,
-            max_new_tokens=160,
+            max_new_tokens=320,
             do_sample=False,
             pad_token_id=tokenizer.eos_token_id,
         )
@@ -229,38 +272,79 @@ def _complete_local(facts: str) -> tuple[str, str]:
     return text, model_id.split("/")[-1]
 
 
+def _clean_story(payload: dict) -> dict | None:
+    page = str(payload.get("page") or "").strip()
+    look = str(payload.get("look") or payload.get("summary") or "").strip()
+    edits = payload.get("edits") if isinstance(payload.get("edits"), list) else payload.get("changes")
+    if len(page) < 40 or len(look) < 40 or not isinstance(edits, list):
+        return None
+    cleaned = []
+    for item in edits:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        detail = str(item.get("detail") or item.get("why") or item.get("change") or "").strip()
+        if len(title) < 3 or len(detail) < 20:
+            continue
+        cleaned.append({"title": title[:140], "detail": detail[:600]})
+        if len(cleaned) >= 3:
+            break
+    if not cleaned:
+        return None
+    return {"page": page[:1000], "look": look[:1000], "edits": cleaned}
+
+
+def _prompt(facts: dict) -> str:
+    parts = ["Study of this page:"]
+    parts.extend(str(line) for line in facts.get("lines") or [] if str(line).strip())
+    visible = [str(line).strip() for line in facts.get("visible") or [] if str(line).strip()]
+    if visible:
+        parts.append("Text read from the page:")
+        parts.extend(f"- {line[:180]}" for line in visible[:12])
+    parts.append("Look at the screenshot and write the JSON.")
+    return "\n".join(parts)
+
+
 def write_advice(facts: dict) -> dict | None:
-    """Return AI summary and changes, or None when the model cannot answer."""
-    text = _facts_text(facts)
+    """Return a plain-language page write-up, or an error the page can show."""
+    text = _prompt(facts)
     if not text:
         return None
     try:
         with _LOCK:
             api = resolve_api()
             if api is not None:
-                raw, model_name = _complete_api(text, api["base"], api["key"], api["model"])
+                raw, model_name = _complete_api(text, api["base"], api["key"], api["model"], facts.get("image"))
                 source = "api"
             else:
                 raw, model_name = _complete_local(text)
                 source = "local"
-    except (OSError, urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError, ValueError):
-        return None
+    except ValueError as exc:
+        return {"error": str(exc)}
+    except (OSError, urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError):
+        return {"error": "The explanation model did not answer. The reading below uses the attention study only."}
     try:
         parsed = json.loads(_strip_json(raw))
     except json.JSONDecodeError:
         return None
-    cleaned = _clean_changes(parsed, text)
-    if cleaned is None:
+    story = _clean_story(parsed)
+    if story is None:
         return None
-    for index, title in enumerate(facts.get("titles") or []):
-        if index < len(cleaned["changes"]) and title:
-            cleaned["changes"][index]["title"] = str(title)[:120]
-    for index, action in enumerate(facts.get("actions") or []):
-        if index < len(cleaned["changes"]) and action:
-            cleaned["changes"][index]["change"] = str(action)[:320]
+    changes = []
+    for index, edit in enumerate(story["edits"]):
+        changes.append(
+            {
+                "priority": "Do first" if index == 0 else "Next",
+                "title": edit["title"],
+                "why": edit["detail"],
+                "change": "",
+            }
+        )
     return {
         "source": source,
         "model": model_name,
-        "summary": cleaned["summary"],
-        "changes": cleaned["changes"],
+        "summary": story["look"],
+        "page": story["page"],
+        "look": story["look"],
+        "changes": changes,
     }

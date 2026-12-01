@@ -46,6 +46,7 @@ DOM_SCRIPT = """() => {
       x: r.left, y: r.top, width: r.width, height: r.height,
       element_type,
       text_length: (el.innerText || '').trim().length,
+      text: (el.innerText || '').trim().slice(0, 180),
       font_size: parseFloat(getComputedStyle(el).fontSize) || 0,
     });
     if (out.length >= 48) break;
@@ -186,6 +187,11 @@ def _predict(image_bgr: np.ndarray, boxes: list[dict] | None = None, source: str
         for r in regions
     ]
     hotspots = _hotspots(shown, attention_regions)
+    page_text = []
+    for box in list(boxes or []) + list(attention_regions or []):
+        snippet = str(box.get("text") or "").strip()
+        if snippet and snippet not in page_text:
+            page_text.append(snippet)
     explanation = explain_attention(
         shown,
         attention_regions,
@@ -195,6 +201,8 @@ def _predict(image_bgr: np.ndarray, boxes: list[dict] | None = None, source: str
         model=model,
         device=device,
         raw_heatmap=heatmap,
+        page_image=image_bgr,
+        page_text=page_text,
     )
 
     # Upscale demo visuals for clearer UI (model still runs at native size).
@@ -365,6 +373,7 @@ async def _capture(url: str) -> tuple[np.ndarray, list[dict]]:
             "element_type": b["element_type"],
             "text_length": b["text_length"],
             "font_size": b["font_size"],
+            "text": b.get("text") or "",
         }
         for b in dom["boxes"]
     ]

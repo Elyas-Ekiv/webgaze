@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=wg10" />
+  <link rel="stylesheet" href="/static/style.css?v=wg11" />
 </head>
 <body>
   <div class="bg-grid" aria-hidden="true"></div>
@@ -145,23 +145,32 @@
             <div class="panel-block">
               <div class="panel-head">
                 <h3>Hot zones</h3>
-                <p>Strongest distinct regions — click to mark on the overlay</p>
+                <p>Click a place to mark it on the overlay</p>
               </div>
               <div class="hotspots" id="hotspots" role="list"></div>
             </div>
 
             <div class="panel-block explain-block">
               <div class="panel-head">
-                <h3>Explainable AI</h3>
-                <p id="explain-basis">Remove or move a region, then recompute the map.</p>
+                <h3>About this page</h3>
+                <p id="explain-basis">A short reading of the screenshot and where people look.</p>
               </div>
-              <p class="xai-method" id="xai-method"></p>
-              <div class="xai-list" id="xai-list"></div>
-              <article class="xai-counterfactual" id="xai-counterfactual" hidden></article>
+              <section class="story" id="explain-story">
+                <h4>The page</h4>
+                <p id="explain-page"></p>
+                <h4>Where people look</h4>
+                <p id="explain-look"></p>
+              </section>
               <h4 class="changes-label">What to change</h4>
-              <p class="explain-summary" id="explain-summary"></p>
-              <ul class="explain-factors" id="explain-factors"></ul>
               <div class="changes" id="explain-changes"></div>
+              <details class="measure-details">
+                <summary>How this was measured</summary>
+                <p class="xai-method" id="xai-method"></p>
+                <div class="xai-list" id="xai-list"></div>
+                <article class="xai-counterfactual" id="xai-counterfactual" hidden></article>
+                <ul class="explain-factors" id="explain-factors"></ul>
+              </details>
+              <p class="explain-summary" id="explain-summary" hidden></p>
             </div>
 
             <div class="split-panels">
@@ -214,6 +223,6 @@
     <p id="footer-metrics">Loading model info…</p>
   </footer>
 
-  <script src="/static/app.js?v=wg10"></script>
+  <script src="/static/app.js?v=wg11"></script>
 </body>
 </html>

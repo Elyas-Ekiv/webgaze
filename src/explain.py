@@ -234,51 +234,79 @@ def _xai(heatmap, regions, display_mode, image_bgr=None, model=None, device=None
     return _xai_layout(heatmap, regions, None)
 
 
-def _advice_from_model(display_mode, top, mid, bottom, hot, cold_content, xai) -> dict | None:
-    from src.explain_ai import write_advice
+def _place(item: dict) -> str:
+    return f"the {_label(item['element_type'])} in the {item['zone'].replace('-', ' ')}"
 
-    lines = [
-        f"Display: {display_mode}.",
-        f"Page bands now: top third {top:.2f}, middle {mid:.2f}, bottom third {bottom:.2f}.",
-        f"{len(hot)} regions are hot at once (mean at least 0.55).",
-    ]
-    for item in (xai or {}).get("attributions") or []:
-        detail = item.get("detail") or ""
-        lines.append(f"{item.get('label')}: drop {item.get('drop')}. {detail}")
+
+def _plain_story(hot, cold_content, xai) -> dict:
+    """A readable fallback when the language model does not answer."""
+    lead = [_place(item) for item in hot[:3]]
+    if len(lead) >= 2:
+        joined = ", ".join(lead[:-1]) + f" and {lead[-1]}"
+        look = (
+            f"A visitor is pulled toward {joined}. "
+            "Those areas compete, so the page does not offer one obvious next step."
+        )
+        page = f"The page is built from separate blocks. The ones that stand out are {joined}."
+    elif lead:
+        look = f"A visitor starts at {lead[0]}. The rest of the page stays quieter."
+        page = f"The page has one stronger area: {lead[0]}."
+    else:
+        look = "Nothing on the page is clearly stronger than the rest, so a visitor has no obvious place to start."
+        page = "The page is a set of similarly weighted blocks."
     counter = (xai or {}).get("counterfactual") or {}
+    edits = []
     if counter:
-        first_title = str(counter.get("title") or "Move the skipped block")
-        first_action = "Move that block to the top center of the page."
-        lines.append(
-            f"Edit 1 title: {first_title}."
-            f" Fact: that block averages {counter.get('before')} now and {counter.get('after')} after the move."
+        look += " A larger block sits off that path. Moving it up to the top center puts it where people are already looking."
+        edits.append(
+            {
+                "title": str(counter.get("title") or "Move the quieter block up"),
+                "detail": "Bring that quieter block up to the top center, next to the part people already notice.",
+            }
         )
     elif cold_content:
         skipped = cold_content[0]
-        first_title = "Break up the skipped block"
-        first_action = "Break that block into a short heading plus one image."
-        lines.append(
-            f"Edit 1 title: {first_title}."
-            f" Fact: a {_label(skipped['element_type'])} covering {skipped['area_pct']:.1f}% "
-            f"in the {skipped['zone'].replace('-', ' ')} now averages {skipped['mean']:.2f}."
+        edits.append(
+            {
+                "title": "Break up the block people skip",
+                "detail": (
+                    f"The {_label(skipped['element_type'])} in the {skipped['zone'].replace('-', ' ')} "
+                    "is large and easy to pass over. Split it into a short heading and one image."
+                ),
+            }
         )
-    else:
-        first_title = "Give the page one starting point"
-        first_action = "Add one high-contrast heading or button in the upper center."
-        lines.append(f"Edit 1 title: {first_title}. Fact: no region is clearly hotter than the rest.")
-    second_title = "Leave one obvious place to look"
-    second_action = "Keep one primary heading or button, and make the other hot regions quieter."
-    lines.append(
-        f"Edit 2 title: {second_title}. Fact: {len(hot)} regions average at least 0.55 at once."
-    )
-    lines.append("Write the summary and a why sentence for each edit. Keep both titles.")
-    return write_advice(
+    edits.append(
         {
-            "lines": lines,
-            "titles": [first_title, second_title],
-            "actions": [first_action, second_action],
+            "title": "Leave one obvious place to look",
+            "detail": "Keep one heading or button strong, and make the other loud areas quieter so the next step is obvious.",
         }
     )
+    return {"page": page, "look": look, "edits": edits[:3]}
+
+
+def _advice_from_model(display_mode, top, mid, bottom, hot, cold_content, xai, page_image=None, page_text=None) -> dict | None:
+    from src.explain_ai import write_advice
+
+    lines = [
+        f"The top of the page draws more attention than the bottom ({top:.2f} versus {bottom:.2f}; middle {mid:.2f}).",
+        f"{len(hot)} separate areas are strong at the same time.",
+    ]
+    for item in hot[:6]:
+        lines.append(f"{_place(item).capitalize()} is one of the stronger areas.")
+    for item in (xai or {}).get("attributions") or []:
+        lines.append(str(item.get("detail") or ""))
+    counter = (xai or {}).get("counterfactual") or {}
+    if counter:
+        lines.append(
+            f"Moving the quieter block to the top center changes its attention from {counter.get('before')} to {counter.get('after')}."
+        )
+    elif cold_content:
+        skipped = cold_content[0]
+        lines.append(
+            f"A {_label(skipped['element_type'])} in the {skipped['zone'].replace('-', ' ')} is large and easy to skip."
+        )
+    lines.append(f"Display mode: {display_mode}.")
+    return write_advice({"lines": lines, "visible": list(page_text or []), "image": page_image})
 
 
 def explain_attention(
@@ -290,6 +318,8 @@ def explain_attention(
     model=None,
     device=None,
     raw_heatmap: np.ndarray | None = None,
+    page_image: np.ndarray | None = None,
+    page_text: list[str] | None = None,
 ) -> dict:
     """Build a short explanation and a few evidence-backed page changes."""
     heat = np.asarray(heatmap, dtype=np.float32)
@@ -437,14 +467,34 @@ def explain_attention(
         device=device,
         raw_heatmap=raw_heatmap,
     )
-    advice = _advice_from_model(display_mode, top, mid, bottom, hot, cold_content, xai)
+    advice = _advice_from_model(
+        display_mode, top, mid, bottom, hot, cold_content, xai, page_image=page_image, page_text=page_text
+    )
+    story = _plain_story(hot, cold_content, xai)
     ai = None
-    if advice is not None:
-        ai = advice
-        summary = advice["summary"]
+    if advice and advice.get("page"):
+        ai = {"source": advice.get("source"), "model": advice.get("model")}
+        story = {"page": advice["page"], "look": advice["look"], "edits": [
+            {"title": item["title"], "detail": item["why"]} for item in advice["changes"]
+        ]}
+        summary = advice["look"]
         unique = advice["changes"]
-        where = "an explanation API" if advice["source"] == "api" else advice["model"]
-        basis = f"Page edits written by {where} from the measured saliency drops."
+        writer = advice["model"] if advice.get("source") == "api" else advice.get("model") or "the explanation model"
+        basis = f"Written by {writer} from the screenshot, the page text, and the attention study."
+    elif advice and advice.get("error"):
+        basis = advice["error"]
+    else:
+        basis = "A plain reading of where attention goes. Save an OpenAI key to have the model describe the screenshot."
+    unique = [
+        {
+            "priority": "Do first" if index == 0 else "Next",
+            "title": edit["title"],
+            "why": edit["detail"],
+            "change": "",
+        }
+        for index, edit in enumerate(story["edits"])
+    ]
+    summary = story["look"]
 
     return {
         "basis": basis,
@@ -453,4 +503,5 @@ def explain_attention(
         "changes": unique,
         "xai": xai,
         "ai": ai,
+        "story": story,
     }

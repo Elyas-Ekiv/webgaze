@@ -784,8 +784,7 @@ main,
   text-transform: uppercase;
 }
 
-.xai-counterfactual h4,
-.changes-label {
+.xai-counterfactual h4 {
   margin: 0 0 6px;
   font-size: 1rem;
 }
@@ -795,6 +794,36 @@ main,
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   color: var(--ink);
+}
+
+.story h4,
+.changes-label {
+  margin: 16px 0 6px;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.story p {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.55;
+}
+
+.measure-details {
+  margin-top: 14px;
+}
+
+.measure-details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.measure-details .xai-list,
+.measure-details .explain-factors {
+  margin-top: 10px;
 }
 
 .explain-summary {
@@ -824,16 +853,16 @@ main,
 }
 
 .change-card .priority {
-  display: inline-block;
-  margin-bottom: 6px;
-  padding: 2px 8px;
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-bottom: 8px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 0.72rem;
+  font-size: 0.82rem;
   font-weight: 800;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 
 .change-card h4 {

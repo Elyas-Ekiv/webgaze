@@ -40,6 +40,8 @@
     showHotspots: document.getElementById("show-hotspots"),
     hotspots: document.getElementById("hotspots"),
     explainBasis: document.getElementById("explain-basis"),
+    explainPage: document.getElementById("explain-page"),
+    explainLook: document.getElementById("explain-look"),
     xaiMethod: document.getElementById("xai-method"),
     xaiList: document.getElementById("xai-list"),
     xaiCounterfactual: document.getElementById("xai-counterfactual"),
@@ -240,12 +242,9 @@
         <button type="button" class="cell" role="listitem" data-index="${i}" data-type="${h.element_type}">
           <div class="cell-top">
             <span class="rank">${i + 1}</span>
-            <span class="score">${pct}<small>%</small></span>
           </div>
           <span class="label">${prettyType(h.element_type)}</span>
           <span class="zone">${zone}</span>
-          <span class="meta-line">${h.area_pct ?? "—"}% of page</span>
-          ${h.why ? `<span class="why">${escapeHtml(h.why)}</span>` : ""}
           <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
         </button>`;
       })
@@ -301,25 +300,27 @@
 
   function renderExplanation(explanation) {
     const data = explanation || {};
-    els.explainBasis.textContent = data.basis || "Remove or move a region, then recompute the map.";
+    const story = data.story || {};
+    els.explainBasis.textContent = data.basis || "A short reading of the screenshot and where people look.";
+    els.explainPage.textContent = story.page || data.summary || "";
+    els.explainLook.textContent = story.look || "";
     renderXai(data.xai);
-    els.explainSummary.textContent = data.summary || "";
     const factors = data.factors || [];
     els.explainFactors.innerHTML = factors.map((line) => `<li>${escapeHtml(line)}</li>`).join("");
-    const changes = data.changes || [];
+    const changes = (story.edits && story.edits.length ? story.edits : data.changes) || [];
     els.explainChanges.innerHTML = changes.length
       ? changes
-          .map(
-            (item) => `
+          .map((item, index) => {
+            const detail = item.detail || item.why || item.change || "";
+            return `
             <article class="change-card">
-              <span class="priority">${escapeHtml(item.priority || "Next")}</span>
+              <span class="priority">${index + 1}</span>
               <h4>${escapeHtml(item.title || "Change")}</h4>
-              <p class="change-why">${escapeHtml(item.why || "")}</p>
-              <p class="change-do"><strong>Change: </strong>${escapeHtml(item.change || "")}</p>
-            </article>`
-          )
+              <p>${escapeHtml(detail)}</p>
+            </article>`;
+          })
           .join("")
-      : `<article class="change-card"><h4>No change suggested</h4><p>The map did not single out a region to edit.</p></article>`;
+      : `<article class="change-card"><h4>No change suggested</h4><p>Nothing on the page stood out enough to edit.</p></article>`;
   }
 
   function renderStructure(counts) {
