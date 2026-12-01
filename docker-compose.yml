@@ -1,8 +1,8 @@
 services:
   attention:
     build: .
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     environment:
       EXPLAIN_API_BASE: ${EXPLAIN_API_BASE:-}
       EXPLAIN_API_KEY: ${EXPLAIN_API_KEY:-}
