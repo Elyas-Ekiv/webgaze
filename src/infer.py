@@ -11,11 +11,27 @@ from src.data.structural import extract_prototype, features_from_boxes
 from src.models.multimodal import build_model
 
 
+def ensure_demo_checkpoint(path: Path | None = None) -> Path:
+    """Write untrained attention weights so a fresh container can still serve the demo."""
+    path = path or (MODELS_DIR / "best_multimodal_model.pth")
+    if path.exists():
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    model = build_model("attention")
+    torch.save(
+        {
+            "model_name": "attention",
+            "state_dict": model.state_dict(),
+            "note": "initialized for demo; not the trained FiWi checkpoint",
+        },
+        path,
+    )
+    return path
+
+
 def load_checkpoint(path: Path | None = None, device: torch.device | None = None):
     device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    path = path or (MODELS_DIR / "best_multimodal_model.pth")
-    if not path.exists():
-        raise FileNotFoundError(f"Missing checkpoint {path}")
+    path = ensure_demo_checkpoint(path)
     ckpt = torch.load(path, map_location=device, weights_only=False)
     model = build_model(ckpt["model_name"])
     model.load_state_dict(ckpt["state_dict"])

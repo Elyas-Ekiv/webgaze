@@ -1,0 +1,11 @@
+.venv
+venv
+data
+models
+.git
+**/__pycache__
+**/*.pyc
+results
+report
+.playwright
+playwright-report

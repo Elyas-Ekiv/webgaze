@@ -34,8 +34,12 @@ If you only changed DOM features: `python -m src.data.rebuild_struct` then retra
 
 ## Docker
 
-CPU torch image for Dokploy. Copy `models/` in before build.
+CPU image for Dokploy. The first request writes an initialized demo checkpoint if `models/best_multimodal_model.pth` is not in the image, and the page draws the layout gaze map. Paste an OpenAI key in the page under **OpenAI key** for the screenshot write-up. That file is `data/explain_api.json`.
 
 ```powershell
 docker compose up --build
 ```
+
+### Dokploy
+
+Create an application from this repo with the Dockerfile. Set the container port to **8000**. Add a volume mounted at `/app/data` so the saved OpenAI key survives a redeploy. No env vars are required for the heatmap. To set the key before opening the page, add `EXPLAIN_API_KEY`, `EXPLAIN_API_BASE=https://api.openai.com/v1`, and `EXPLAIN_MODEL=gpt-4o-mini` on the service. The footer FiWi scores stay the historical results. This image does not include the trained FiWi weights or the local Qwen model. Set `EXPLAIN_LOCAL=1` only on a machine that should download and run `Qwen/Qwen2.5-3B-Instruct` on CPU.

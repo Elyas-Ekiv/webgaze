@@ -316,9 +316,11 @@ def write_advice(facts: dict) -> dict | None:
             if api is not None:
                 raw, model_name = _complete_api(text, api["base"], api["key"], api["model"], facts.get("image"))
                 source = "api"
-            else:
+            elif os.environ.get("EXPLAIN_LOCAL") == "1":
                 raw, model_name = _complete_local(text)
                 source = "local"
+            else:
+                return None
     except ValueError as exc:
         return {"error": str(exc)}
     except (OSError, urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError):

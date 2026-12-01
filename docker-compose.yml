@@ -6,9 +6,8 @@ services:
     environment:
       EXPLAIN_API_BASE: ${EXPLAIN_API_BASE:-}
       EXPLAIN_API_KEY: ${EXPLAIN_API_KEY:-}
-      EXPLAIN_MODEL: ${EXPLAIN_MODEL:-Qwen/Qwen2.5-3B-Instruct}
+      EXPLAIN_MODEL: ${EXPLAIN_MODEL:-gpt-4o-mini}
     volumes:
-      - ./models:/app/models:ro
       - webgaze-explain:/app/data
 volumes:
   webgaze-explain:
