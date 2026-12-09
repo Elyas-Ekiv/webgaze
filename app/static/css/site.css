@@ -1113,6 +1113,12 @@ body.is-busy .run-btn::after {
   transition: background var(--dur-2) ease, box-shadow var(--dur-2) ease;
 }
 
+.key-box.is-env label,
+.key-box.is-env input,
+.key-box.is-env .key-actions {
+  display: none;
+}
+
 .key-box.is-set .key-dot {
   background: var(--heat-5);
   box-shadow: 0 0 12px var(--heat-5);
