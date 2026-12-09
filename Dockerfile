@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir torch torchvision --index-url https://download.py
 
 COPY src ./src
 COPY app ./app
+COPY results/metrics.json ./results/metrics.json
 RUN mkdir -p models data
 
 EXPOSE 8000

@@ -271,12 +271,14 @@ def info():
         "sample_ready": EXAMPLE.exists(),
         "checkpoint_note": None,
     }
-    if checkpoint.exists():
-        try:
-            get_model()
-            payload["model"] = _cache.get("name")
-            payload["checkpoint_note"] = _cache.get("note")
-        except Exception:
+    # Always warm the demo weights so a fresh container shows a real checkpoint note.
+    try:
+        get_model()
+        payload["checkpoint"] = checkpoint.exists()
+        payload["model"] = _cache.get("name")
+        payload["checkpoint_note"] = _cache.get("note")
+    except Exception:
+        if checkpoint.exists():
             payload["model"] = "unavailable"
     if metrics_path.exists():
         try:
@@ -293,7 +295,8 @@ def info():
                 "SIM": round(float(best_scores.get("SIM", 0)), 4) if best_scores else None,
                 "KL-Divergence": round(float(best_scores.get("KL-Divergence", 0)), 4) if best_scores else None,
             }
-            if not payload["model"] and best:
+            # Footer "reported best model" is the historical FiWi winner, not the live demo weights.
+            if best:
                 payload["model"] = best
         except Exception:
             pass
