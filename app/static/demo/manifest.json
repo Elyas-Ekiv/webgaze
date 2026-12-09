@@ -1,0 +1,9 @@
+{
+  "samples": [
+    "/static/demo/sample-news.json",
+    "/static/demo/sample-saas.json",
+    "/static/demo/sample-shop.json",
+    "/static/demo/sample-docs.json",
+    "/static/demo/sample-portfolio.json"
+  ]
+}
