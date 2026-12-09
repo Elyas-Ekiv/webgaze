@@ -580,14 +580,31 @@
       return "Not saved yet. Explanations use the local model until you save a key.";
     }
     if (info.source === "environment") {
-      return `Using the key from the server environment (${info.model}).`;
+      return `Explanations run automatically with the server key (${info.model}). No paste needed.`;
     }
     return `Saved on this server (${info.key_hint}, model ${info.model}). The field stays empty so the key is not shown again.`;
   }
 
   function showKeyInfo(info) {
+    const fromEnv = Boolean(info && info.configured && info.source === "environment");
+    const configured = Boolean(info && info.configured);
     els.keyStatus.textContent = keyStatusText(info);
-    els.keyBox.classList.toggle("is-set", Boolean(info && info.configured));
+    els.keyBox.classList.toggle("is-set", configured);
+    els.keyBox.classList.toggle("is-env", fromEnv);
+    const title = els.keyBox.querySelector("h3");
+    if (title) {
+      const dot = title.querySelector(".key-dot");
+      title.textContent = "";
+      if (dot) title.appendChild(dot);
+      title.append(fromEnv ? "Explanations ready" : "OpenAI key");
+    }
+    els.keyBox.querySelectorAll("input, button").forEach((el) => {
+      el.disabled = fromEnv;
+      el.hidden = fromEnv;
+    });
+    els.keyBox.querySelectorAll("label").forEach((el) => {
+      el.hidden = fromEnv;
+    });
   }
 
   async function loadKeyStatus() {
@@ -596,7 +613,7 @@
       const info = await res.json();
       if (!res.ok) throw new Error("settings failed");
       showKeyInfo(info);
-      if (info.model) els.apiModel.value = info.model;
+      if (info.model && info.source !== "environment") els.apiModel.value = info.model;
     } catch {
       els.keyStatus.textContent =
         "Key settings need the full WebGaze backend. This page shows the bundled demo.";
