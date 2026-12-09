@@ -72,8 +72,10 @@
   };
 
   const DEMO_SAMPLE_URL = "/static/demo/sample.json";
+  const DEMO_MANIFEST_URL = "/static/demo/manifest.json";
   let demoMode = false;
   let backendProbe = Promise.resolve();
+  let demoSampleUrls = null;
 
   const state = {
     mode: "screenshot",
@@ -541,6 +543,20 @@
     }
   }
 
+  async function pickDemoSampleUrl() {
+    if (!demoSampleUrls) {
+      try {
+        const res = await fetch(DEMO_MANIFEST_URL);
+        const data = await res.json();
+        const list = Array.isArray(data?.samples) ? data.samples.filter(Boolean) : [];
+        demoSampleUrls = list.length ? list : [DEMO_SAMPLE_URL];
+      } catch {
+        demoSampleUrls = [DEMO_SAMPLE_URL];
+      }
+    }
+    return demoSampleUrls[Math.floor(Math.random() * demoSampleUrls.length)];
+  }
+
   async function predictSample() {
     setMode("screenshot");
     setBusy(true);
@@ -549,12 +565,14 @@
     try {
       await backendProbe;
       setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 1);
-      const res = await fetch(demoMode ? DEMO_SAMPLE_URL : "/api/sample");
+      const url = demoMode ? await pickDemoSampleUrl() : "/api/sample";
+      const res = await fetch(url);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(detailMessage(data) || "Sample failed.");
       setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 3);
       await showResult(data);
-      setStatusIdle("Done — sample heatmap ready.");
+      const label = data.sample_name ? data.sample_name.replace(/^sample-/, "") : "sample";
+      setStatusIdle(`Done — ${label} heatmap ready. Try again for another page.`);
     } catch (err) {
       setStatusError(err.message || String(err));
     } finally {

@@ -6,6 +6,7 @@ import asyncio
 import base64
 import ipaddress
 import json
+import random
 import socket
 import sys
 from contextlib import asynccontextmanager
@@ -28,7 +29,15 @@ from src.explain_ai import public_api_settings, save_api_settings  # noqa: E402
 from src.infer import colorize_heatmap, heatmap_for_display, load_checkpoint, predict_bgr  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
-EXAMPLE = STATIC / "examples" / "sample.jpg"
+EXAMPLES = STATIC / "examples"
+EXAMPLE = EXAMPLES / "sample.jpg"
+SAMPLE_NAMES = (
+    "sample-news.jpg",
+    "sample-saas.jpg",
+    "sample-shop.jpg",
+    "sample-docs.jpg",
+    "sample-portfolio.jpg",
+)
 
 app = FastAPI(title="WebGaze")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -268,7 +277,7 @@ def info():
         "model": None,
         "fiwi_images": None,
         "metrics": None,
-        "sample_ready": EXAMPLE.exists(),
+        "sample_ready": any((EXAMPLES / name).exists() for name in SAMPLE_NAMES) or EXAMPLE.exists(),
         "checkpoint_note": None,
     }
     # Always warm the demo weights so a fresh container shows a real checkpoint note.
@@ -405,13 +414,24 @@ async def predict(file: UploadFile | None = File(default=None), url: str = Form(
             raise HTTPException(503, str(exc)) from exc
 
 
+def _sample_paths() -> list[Path]:
+    paths = [EXAMPLES / name for name in SAMPLE_NAMES if (EXAMPLES / name).exists()]
+    if not paths and EXAMPLE.exists():
+        paths = [EXAMPLE]
+    return paths
+
+
 @app.get("/api/sample")
 async def sample():
-    if not EXAMPLE.exists():
+    paths = _sample_paths()
+    if not paths:
         raise HTTPException(404, "Sample image is not ready yet.")
+    path = random.choice(paths)
     async with _predict_slot():
         try:
-            return _predict(cv2.imread(str(EXAMPLE), cv2.IMREAD_COLOR), source="sample")
+            payload = _predict(cv2.imread(str(path), cv2.IMREAD_COLOR), source="sample")
+            payload["sample_name"] = path.stem
+            return payload
         except FileNotFoundError as exc:
             raise HTTPException(503, str(exc)) from exc
 
