@@ -107,15 +107,19 @@ def _read_saved() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _locked_api_base() -> str:
+    """Only the server environment (or OpenAI default) may choose the API host."""
+    return (os.environ.get("EXPLAIN_API_BASE", "").strip() or _DEFAULT_API_BASE).rstrip("/")
+
+
 def resolve_api() -> dict | None:
     """OpenAI-compatible settings. Environment key wins over the dashboard file."""
     saved = _read_saved()
     env_key = os.environ.get("EXPLAIN_API_KEY", "").strip()
-    env_base = os.environ.get("EXPLAIN_API_BASE", "").strip()
     key = env_key or str(saved.get("key") or "").strip()
     if not key:
         return None
-    base = (env_base or str(saved.get("base") or "").strip() or _DEFAULT_API_BASE).rstrip("/")
+    base = _locked_api_base()
     if env_key and os.environ.get("EXPLAIN_MODEL", "").strip():
         model = os.environ["EXPLAIN_MODEL"].strip()
     else:
@@ -145,19 +149,26 @@ def public_api_settings() -> dict:
 
 
 def save_api_settings(base: str, key: str, model: str, clear: bool = False) -> dict:
-    """Store the dashboard key. An empty key keeps the one already saved."""
+    """Store the dashboard key. An empty key keeps the one already saved.
+
+    The API host is never taken from the browser; only EXPLAIN_API_BASE or the
+    OpenAI default is used, so a shared demo cannot redirect Bearer tokens.
+    """
     current = _read_saved()
     if clear:
         stored_key = ""
     else:
         stored_key = key.strip() or str(current.get("key") or "")
+    locked_base = _locked_api_base()
+    if not locked_base.startswith("https://"):
+        raise ValueError("The API address must start with https://")
+    # `base` from callers is intentionally ignored.
+    _ = base
     payload = {
-        "base": (base or str(current.get("base") or "") or _DEFAULT_API_BASE).strip().rstrip("/"),
+        "base": locked_base,
         "key": stored_key,
         "model": (model or str(current.get("model") or "") or _DEFAULT_API_MODEL).strip(),
     }
-    if payload["base"] and not payload["base"].startswith("https://"):
-        raise ValueError("The API address must start with https://")
     _SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     _SETTINGS.write_text(json.dumps(payload), encoding="utf-8")
     try:

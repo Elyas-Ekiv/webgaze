@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import ipaddress
 import json
+import socket
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -30,6 +34,19 @@ app = FastAPI(title="WebGaze")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 _cache: dict = {}
+_PREDICT_LOCK = asyncio.Lock()
+_PREDICT_INFLIGHT = 0
+_PREDICT_MAX = 2
+
+_BLOCKED_HOSTNAMES = {
+    "localhost",
+    "metadata",
+    "metadata.google.internal",
+    "metadata.google.com",
+    "metadata.azure.com",
+    "kubernetes.default",
+    "kubernetes.default.svc",
+}
 
 DOM_SCRIPT = """() => {
   const sel = 'header,nav,h1,h2,h3,p,a,button,img,input,li,section,article';
@@ -294,8 +311,9 @@ def save_explain_settings(payload: dict = Body(default={})):
     if len(key) > 400 or any(char in key for char in "\r\n"):
         raise HTTPException(400, "Paste the key as a single line.")
     try:
+        # Client-supplied API base is ignored so keys cannot be redirected.
         return save_api_settings(
-            str(payload.get("base") or ""),
+            "",
             key,
             str(payload.get("model") or ""),
             clear=bool(payload.get("clear")),
@@ -304,42 +322,104 @@ def save_explain_settings(payload: dict = Body(default={})):
         raise HTTPException(400, str(exc)) from exc
 
 
+@asynccontextmanager
+async def _predict_slot():
+    global _PREDICT_INFLIGHT
+    async with _PREDICT_LOCK:
+        if _PREDICT_INFLIGHT >= _PREDICT_MAX:
+            raise HTTPException(429, "The demo is busy. Try again in a moment.")
+        _PREDICT_INFLIGHT += 1
+    try:
+        yield
+    finally:
+        async with _PREDICT_LOCK:
+            _PREDICT_INFLIGHT -= 1
+
+
+def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def _assert_public_http_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise HTTPException(400, "Enter a full http or https URL.")
+    if parsed.username or parsed.password:
+        raise HTTPException(400, "URLs with login details are not allowed.")
+    host = parsed.hostname.lower().rstrip(".")
+    if (
+        host in _BLOCKED_HOSTNAMES
+        or host.endswith(".localhost")
+        or host.endswith(".local")
+        or host.endswith(".internal")
+        or host.endswith(".intranet")
+    ):
+        raise HTTPException(400, "That host is not allowed.")
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None and _is_blocked_ip(literal):
+        raise HTTPException(400, "That host is not allowed.")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise HTTPException(400, "Could not resolve that host.") from exc
+    if not infos:
+        raise HTTPException(400, "Could not resolve that host.")
+    for info in infos:
+        if _is_blocked_ip(ipaddress.ip_address(info[4][0])):
+            raise HTTPException(400, "That host is not allowed.")
+
+
 @app.post("/api/predict")
 async def predict(file: UploadFile | None = File(default=None), url: str = Form(default="")):
-    url = (url or "").strip()
-    if url:
-        return await _from_url(url)
-    if file is None:
-        raise HTTPException(400, "Upload a screenshot or enter a URL.")
-    raw = await file.read()
-    if len(raw) > 15 * 1024 * 1024:
-        raise HTTPException(400, "Image is larger than 15 MB.")
-    image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
-        raise HTTPException(400, "That file is not a readable image.")
-    try:
-        return _predict(image, source="upload")
-    except FileNotFoundError as exc:
-        raise HTTPException(503, str(exc)) from exc
+    async with _predict_slot():
+        url = (url or "").strip()
+        if url:
+            return await _from_url(url)
+        if file is None:
+            raise HTTPException(400, "Upload a screenshot or enter a URL.")
+        raw = await file.read()
+        if len(raw) > 15 * 1024 * 1024:
+            raise HTTPException(400, "Image is larger than 15 MB.")
+        image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+        if image is None:
+            raise HTTPException(400, "That file is not a readable image.")
+        try:
+            return _predict(image, source="upload")
+        except FileNotFoundError as exc:
+            raise HTTPException(503, str(exc)) from exc
 
 
 @app.get("/api/sample")
-def sample():
+async def sample():
     if not EXAMPLE.exists():
         raise HTTPException(404, "Sample image is not ready yet.")
-    try:
-        return _predict(cv2.imread(str(EXAMPLE), cv2.IMREAD_COLOR), source="sample")
-    except FileNotFoundError as exc:
-        raise HTTPException(503, str(exc)) from exc
+    async with _predict_slot():
+        try:
+            return _predict(cv2.imread(str(EXAMPLE), cv2.IMREAD_COLOR), source="sample")
+        except FileNotFoundError as exc:
+            raise HTTPException(503, str(exc)) from exc
 
 
 async def _from_url(url: str) -> dict:
-    parsed = urlparse(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise HTTPException(400, "Enter a full http or https URL.")
+    _assert_public_http_url(url)
     try:
         image, boxes = await _capture(url)
         return _predict(image, boxes, source="url")
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
         raise HTTPException(503, str(exc)) from exc
     except Exception as exc:
@@ -349,10 +429,29 @@ async def _from_url(url: str) -> dict:
 async def _capture(url: str) -> tuple[np.ndarray, list[dict]]:
     from playwright.async_api import async_playwright
 
+    _assert_public_http_url(url)
+
+    async def guard_route(route):
+        target = route.request.url
+        if not target.startswith(("http://", "https://")):
+            await route.continue_()
+            return
+        try:
+            _assert_public_http_url(target)
+        except HTTPException:
+            await route.abort()
+            return
+        await route.continue_()
+
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True)
         page = await browser.new_page(viewport={"width": 1360, "height": 768})
-        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        await page.route("**/*", guard_route)
+        response = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        if response is None:
+            await browser.close()
+            raise RuntimeError("Navigation failed")
+        _assert_public_http_url(page.url)
         await page.wait_for_timeout(1200)
         png = await page.screenshot(full_page=False)
         dom = await page.evaluate(DOM_SCRIPT)
