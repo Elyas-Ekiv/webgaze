@@ -133,8 +133,10 @@ The interactive prototype is a FastAPI app under `app/`.
 | --- | --- |
 | `app/main.py` | API: health, predict (upload/URL), sample |
 | `app/static/index.html` | Demo UI layout |
-| `app/static/app.js` | Client: upload/URL, overlay canvas, hotspot UI |
-| `app/static/style.css` | Visual theme |
+| `app/static/js/app.js` | Client: upload/URL, overlay canvas, hotspot UI |
+| `app/static/js/motion.js`, `app/static/js/hero-heat.js` | Animation layer (GSAP, ScrollTrigger, Lenis) and the hero gaze canvas |
+| `app/static/css/system.css`, `app/static/css/site.css` | Design tokens and primitives; section styles |
+| `app/static/vendor/` | Vendored GSAP, ScrollTrigger and Lenis (no build step, no CDN) |
 | `src/infer.py` | Load checkpoint and run prediction |
 
 **Main user flows:**

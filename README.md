@@ -40,6 +40,15 @@ CPU image for Dokploy. The first request writes an initialized demo checkpoint i
 docker compose up --build
 ```
 
-### Dokploy
+### Dokploy (full backend + frontend)
 
-Create an application from this repo with the Dockerfile. Set the container port to **8000**. Add a volume mounted at `/app/data` so the saved OpenAI key survives a redeploy. No env vars are required for the heatmap. To set the key before opening the page, add `EXPLAIN_API_KEY`, `EXPLAIN_API_BASE=https://api.openai.com/v1`, and `EXPLAIN_MODEL=gpt-4o-mini` on the service. The footer FiWi scores stay the historical results. This image does not include the trained FiWi weights or the local Qwen model. Set `EXPLAIN_LOCAL=1` only on a machine that should download and run `Qwen/Qwen2.5-3B-Instruct` on CPU.
+Use a **Compose** application pointed at this branch. The image builds from `Dockerfile` (Python API + static UI). `docker-compose.yml` exposes container port **8000** internally — do not bind host `8000:8000`, or Dokploy will fight whatever else already owns that port.
+
+1. Source: this repo + branch (Compose / GitHub).
+2. Domain → service name **`attention`**, container port **`8000`**, path `/`.
+3. Redeploy after changing the domain.
+4. Keep the `webgaze-explain` volume (or mount `/app/data`) so a saved OpenAI key survives redeploys.
+
+No env vars are required for the heatmap. Optional: `EXPLAIN_API_KEY`, `EXPLAIN_API_BASE=https://api.openai.com/v1`, `EXPLAIN_MODEL=gpt-4o-mini`. The footer FiWi scores stay the historical results. This image does not include the trained FiWi weights or the local Qwen model — it does **not** train on your server. Set `EXPLAIN_LOCAL=1` only on a machine that should download and run `Qwen/Qwen2.5-3B-Instruct` on CPU.
+
+Optional static-only image: `Dockerfile.frontend` (nginx, port **80**) for UI-only demos without Torch/Playwright.
