@@ -71,6 +71,10 @@
     stepOutput: document.getElementById("step-output"),
   };
 
+  const DEMO_SAMPLE_URL = "/static/demo/sample.json";
+  let demoMode = false;
+  let backendProbe = Promise.resolve();
+
   const state = {
     mode: "screenshot",
     file: null,
@@ -471,7 +475,14 @@
     els.previewWrap.classList.add("hidden");
   }
 
+  const DEMO_LIVE_MESSAGE =
+    "Live analysis needs the full WebGaze backend. Try the sample to see a result.";
+
   async function predictUpload() {
+    if (demoMode) {
+      setStatusError(DEMO_LIVE_MESSAGE);
+      return;
+    }
     if (!state.file) {
       setStatusError("Choose a screenshot first.");
       return;
@@ -497,6 +508,10 @@
   }
 
   async function predictUrl() {
+    if (demoMode) {
+      setStatusError(DEMO_LIVE_MESSAGE);
+      return;
+    }
     const url = (els.url.value || "").trim();
     if (!url) {
       setStatusError("Enter a full http or https URL.");
@@ -532,8 +547,9 @@
     setWorkflow("run");
     setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 0);
     try {
+      await backendProbe;
       setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 1);
-      const res = await fetch("/api/sample");
+      const res = await fetch(demoMode ? DEMO_SAMPLE_URL : "/api/sample");
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(detailMessage(data) || "Sample failed.");
       setStatusSteps(["Loading sample", "Asking the explanation model", "Ready"], 3);
@@ -582,7 +598,11 @@
       showKeyInfo(info);
       if (info.model) els.apiModel.value = info.model;
     } catch {
-      els.keyStatus.textContent = "Could not read the saved key.";
+      els.keyStatus.textContent =
+        "Key settings need the full WebGaze backend. This page shows the bundled demo.";
+      els.keyBox.querySelectorAll("input, button").forEach((el) => {
+        el.disabled = true;
+      });
     }
   }
 
@@ -653,8 +673,9 @@
       }
       emit("info", { info });
     } catch {
+      demoMode = true;
       els.footerMetrics.textContent =
-        "WebGaze · model metrics unavailable (is the API running?)";
+        "Static demo · bundled sample only, no live model";
     }
   }
 
@@ -744,6 +765,6 @@
   setMode("screenshot");
   setWorkflow("input");
   setStatusIdle("Ready when you are.");
-  loadInfo();
+  backendProbe = loadInfo();
   loadKeyStatus();
 })();
