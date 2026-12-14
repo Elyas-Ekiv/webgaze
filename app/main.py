@@ -13,15 +13,19 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
+import os
+
 import cv2
 import numpy as np
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastmcp.utilities.lifespan import combine_lifespans
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from app.mcp_server import build_mcp  # noqa: E402
 from src.config import IMG_H, IMG_W, RESULTS  # noqa: E402
 from src.data.html_dom import boxes_to_dom, image_to_dom  # noqa: E402
 from src.explain import explain_attention  # noqa: E402
@@ -39,8 +43,24 @@ SAMPLE_NAMES = (
     "sample-portfolio.jpg",
 )
 
-app = FastAPI(title="WebGaze")
+_mcp = build_mcp()
+_mcp_http = _mcp.http_app(
+    path="/",
+    transport="streamable-http",
+    # Dokploy / reverse proxies present a public host that may differ from the
+    # container hostname; allow both so Cursor/Claude can reach /mcp/.
+    host_origin_protection=False,
+)
+
+
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    yield
+
+
+app = FastAPI(title="WebGaze", lifespan=combine_lifespans(_app_lifespan, _mcp_http.lifespan))
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.mount("/mcp", _mcp_http)
 
 _cache: dict = {}
 _PREDICT_LOCK = asyncio.Lock()
@@ -264,7 +284,51 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "checkpoint": (ROOT / "models" / "best_multimodal_model.pth").exists()}
+    return {
+        "ok": True,
+        "checkpoint": (ROOT / "models" / "best_multimodal_model.pth").exists(),
+        "mcp": True,
+        "mcp_path": "/mcp/",
+    }
+
+
+@app.get("/api/mcp-info")
+def mcp_info():
+    """Public connection details for the Agents UI (never returns the raw token)."""
+    token_required = bool(os.environ.get("MCP_API_TOKEN", "").strip())
+    public = os.environ.get("WEBGAZE_PUBLIC_URL", "").strip().rstrip("/")
+    return {
+        "ok": True,
+        "name": "WebGaze",
+        "transport": "streamable-http",
+        "path": "/mcp/",
+        "public_url": public or None,
+        "token_required": token_required,
+        "token_header": "Authorization: Bearer <MCP_API_TOKEN>" if token_required else None,
+        "tools": [
+            {
+                "name": "webgaze_info",
+                "summary": "Status, FiWi metrics, checkpoint notes",
+            },
+            {
+                "name": "webgaze_sample",
+                "summary": "Random bundled sample page + attention prediction",
+            },
+            {
+                "name": "webgaze_predict_url",
+                "summary": "Capture a public URL and predict gaze",
+            },
+            {
+                "name": "webgaze_predict_image",
+                "summary": "Predict gaze from a base64 screenshot",
+            },
+            {
+                "name": "webgaze_connection_help",
+                "summary": "Ready-to-paste Cursor / Claude / VS Code configs",
+            },
+        ],
+        "clients": ["Cursor", "Claude Desktop", "Claude Code", "VS Code Copilot", "Other MCP clients"],
+    }
 
 
 @app.get("/api/info")
