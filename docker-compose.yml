@@ -7,6 +7,8 @@ services:
       EXPLAIN_API_BASE: ${EXPLAIN_API_BASE:-}
       EXPLAIN_API_KEY: ${EXPLAIN_API_KEY:-}
       EXPLAIN_MODEL: ${EXPLAIN_MODEL:-gpt-4o-mini}
+      MCP_API_TOKEN: ${MCP_API_TOKEN:-}
+      WEBGAZE_PUBLIC_URL: ${WEBGAZE_PUBLIC_URL:-}
     volumes:
       - webgaze-explain:/app/data
 volumes:

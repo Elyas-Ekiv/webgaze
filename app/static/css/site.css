@@ -2062,6 +2062,161 @@ figcaption {
   margin-top: 22px;
 }
 
+/* ---------- Agents / MCP ---------- */
+
+.agents {
+  position: relative;
+  padding: clamp(70px, 9vw, 120px) var(--page-x, clamp(18px, 4vw, 48px));
+  border-top: 1px solid var(--line);
+  background:
+    radial-gradient(55% 80% at 0% 0%, rgba(244, 255, 94, 0.08), transparent 55%),
+    radial-gradient(50% 70% at 100% 20%, rgba(255, 90, 31, 0.1), transparent 55%),
+    var(--ink-0);
+}
+
+.agents-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: grid;
+  gap: clamp(28px, 4vw, 48px);
+}
+
+.agents-head {
+  max-width: 46rem;
+  display: grid;
+  gap: 14px;
+}
+
+.agents-lead {
+  color: var(--mute);
+  font-size: clamp(1rem, 1.5vw, 1.15rem);
+  line-height: 1.55;
+  max-width: 42rem;
+}
+
+.agents-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
+  gap: clamp(18px, 2.5vw, 28px);
+  align-items: start;
+}
+
+.agents-status,
+.agents-clients {
+  padding: clamp(18px, 2.2vw, 26px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(8, 8, 12, 0.72);
+}
+
+.agents-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mute);
+  margin-bottom: 8px;
+}
+
+.agents-url {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: clamp(0.85rem, 1.2vw, 1rem);
+  color: var(--bone);
+  word-break: break-all;
+  margin-bottom: 10px;
+}
+
+.agents-meta {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.agents-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.agents-meta dt {
+  color: var(--mute);
+}
+
+.agents-meta dd {
+  color: var(--bone);
+  text-align: right;
+}
+
+.agents-tools {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.agents-tools li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.agents-tools strong {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--heat-2, #f4ff5e);
+}
+
+.agents-tools span {
+  color: var(--mute);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.agents-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.agent-panel {
+  margin-top: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.agent-config {
+  margin: 0;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #07070b;
+  color: var(--bone);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  overflow: auto;
+  max-height: 320px;
+  white-space: pre;
+}
+
+.agent-panel .hint code,
+#mcp-token-note code {
+  font-family: var(--font-mono);
+  color: var(--bone);
+}
+
+@media (max-width: 899px) {
+  .agents-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- Pipeline ---------- */
 
 .how {

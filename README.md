@@ -51,4 +51,12 @@ Use a **Compose** application pointed at this branch. The image builds from `Doc
 
 No env vars are required for the heatmap. Optional: `EXPLAIN_API_KEY`, `EXPLAIN_API_BASE=https://api.openai.com/v1`, `EXPLAIN_MODEL=gpt-4o-mini`. The footer FiWi scores stay the historical results. This image does not include the trained FiWi weights or the local Qwen model — it does **not** train on your server. Set `EXPLAIN_LOCAL=1` only on a machine that should download and run `Qwen/Qwen2.5-3B-Instruct` on CPU.
 
+### MCP agents (Cursor / Claude / VS Code)
+
+The same container serves **Streamable HTTP MCP** at `/mcp/`. Open the **Agents** section on the site for copy-paste configs.
+
+Optional env:
+- `WEBGAZE_PUBLIC_URL` — public origin used in the Agents panel (example `https://webgaze.example.com`)
+- `MCP_API_TOKEN` — if set, clients must send `Authorization: Bearer <token>`
+
 Optional static-only image: `Dockerfile.frontend` (nginx, port **80**) for UI-only demos without Torch/Playwright.
