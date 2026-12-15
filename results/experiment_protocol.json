@@ -1,0 +1,30 @@
+{
+  "status": "protocol_ready_code_merged",
+  "commands": {
+    "repeated_seeds_with_pretrain": "python -m src.train --seeds 42,43,44",
+    "no_pretrain_rq2": "python -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,attention",
+    "evaluate_held_out_fiwi": "python -m src.evaluate"
+  },
+  "current_single_seed": {
+    "seed": 42,
+    "selected_on_ueyes_val": "concat",
+    "ueyes_val_cc": {
+      "resnet_only": 0.6311767060518368,
+      "mlp_only": 0.3229641286455437,
+      "transformer_only": 0.3185231160035757,
+      "vit_only": 0.35153785272968796,
+      "concat": 0.6436488523019194,
+      "attention": 0.6383851127968871
+    },
+    "fiwi_cc_held_out": {
+      "center_bias": 0.18167419995620324,
+      "resnet_only": 0.279287210753839,
+      "mlp_only": 0.15327466717689295,
+      "transformer_only": 0.15681808683298462,
+      "vit_only": 0.16524419619668873,
+      "concat": 0.3146363007741415,
+      "attention": 0.30366935910755766
+    }
+  },
+  "limitation": "This environment has no UEyes/SALICON processed data, so multi-seed and no-pretrain re-training could not be executed here. The training CLI now supports both experiments."
+}

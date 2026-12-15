@@ -143,6 +143,9 @@ def build_mcp() -> FastMCP:
 
         try:
             image = _decode_image_b64(image_base64)
+            from src.data.website_gate import assert_website_screenshot
+
+            assert_website_screenshot(image)
             async with wg._predict_slot():
                 payload = wg._predict(image, source="upload")
         except HTTPException as exc:

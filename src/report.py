@@ -144,7 +144,7 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
             "Download SALICON, UEyes, and FiWi datasets.",
             "Preprocess screenshots and saliency maps to 384×216 and extract layout/DOM region features.",
             "Pretrain the visual encoder on SALICON, then fine-tune variants on UEyes webpage screenshots.",
-            "Evaluate all models on held-out FiWi and select the best multimodal fusion checkpoint.",
+            "Evaluate all models on held-out FiWi after selecting the winner on UEyes validation.",
             "Serve a FastAPI demo for screenshot upload or live URL capture.",
         ],
     )
@@ -196,7 +196,7 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
         "UEyes fine-tune epochs 6 (vit_only: 4), gradient clipping at norm 1.0, and seed 42. "
         "ResNet-based multimodal models load matching SALICON-pretrained visual weights before fine-tuning. "
         "Checkpoints are stored under models/; training history is stored in results/history.json. "
-        "Final multimodal selection is decided by FiWi correlation in evaluation, not only UEyes validation.",
+        "Final multimodal selection is decided by UEyes validation CC; FiWi is held out for reporting only.",
     )
 
     _add_heading_before(anchor, "7.6 System / Application Implementation", 2)

@@ -48,8 +48,19 @@ Three datasets are used; WebSaliency was planned earlier but **not used** (no re
 | Dataset | Role | Notes |
 | --- | --- | --- |
 | **SALICON** | Pretrain visual encoder | Natural-image saliency; teaches general “what looks salient” |
-| **UEyes** | Fine-tune on webpages | Webpage screenshots only; train/val splits |
-| **FiWi** | Held-out final test | Never used for training or fine-tuning |
+| **UEyes** | Fine-tune on webpages | **Webpage category only** (495 screenshots in UEyes) |
+| **FiWi** | Held-out final test | **149** images; never used for training or model selection |
+
+**UEyes webpage split (70% / 15% / 15%, sklearn `random_state=42`):**
+
+| Split | Count | Share |
+| --- | --- | --- |
+| Train | **346** | 70% |
+| Validation | **74** | 15% |
+| Internal test | **75** | 15% |
+| **Total webpage** | **495** | 100% |
+
+UEyes as a whole has 1,980 UI screenshots (495 each of webpage, desktop, mobile, poster). This project keeps **webpage only**. Counts are written to `results/dataset_stats.json` during preprocessing.
 
 **Preprocessing (`src.data.preprocess`):**
 
@@ -57,6 +68,7 @@ Three datasets are used; WebSaliency was planned earlier but **not used** (no re
 - Extract up to **48** layout regions per page with structural features (position, size, brightness, contrast, hierarchy, element type, …)  
 - Write `data/processed/manifest.csv` and per-sample `.npz` feature files  
 - Mark FiWi rows as `test` only  
+- Assign UEyes webpage rows to train/val/test with a fixed seed (never use FiWi for selection)  
 
 **Feature paths:**
 
@@ -101,27 +113,41 @@ Training script: `src/train.py`.
 
 **Procedure:**
 
-1. Seed RNG (`seed=42` by default)  
-2. Pretrain `resnet_only` on SALICON  
-3. Fine-tune each variant on UEyes (ResNet-based models load matching pretrained weights)  
-4. Save checkpoints under `models/` and training curves in `results/history.json`  
-5. Final winner among fusion models is decided later on **FiWi** in `src/evaluate.py`
+1. Seed RNG (`seed=42` by default; repeated seeds supported)  
+2. Optionally pretrain `resnet_only` on SALICON (skip with `--no-pretrain` for RQ2)  
+3. Fine-tune each variant on UEyes webpage **train**, monitor **validation**  
+4. Early-stop on validation CC (patience=2) and restore the best epoch  
+5. Save checkpoints, `history.json`, `selection.json`, and `overfitting.json`  
+6. **Model selection uses UEyes validation CC only** (FiWi never chooses the winner)  
+7. `src/evaluate.py` reports held-out **FiWi** metrics for the val-selected model  
 
-**Default hyperparameters:**
+**Default hyperparameters (with justification):**
 
-| Hyperparameter | Default |
+| Hyperparameter | Default | Justification |
+| --- | --- | --- |
+| Input size | 384 × 216 | Fixed 16:9 webpage-like tensor for ResNet/U-Net |
+| Max regions | 48 | Caps DOM/structure tokens per page |
+| Optimizer | Adam | Stable for KL + CC saliency losses |
+| Learning rate | 1e-4 | Fine-tune rate that preserves pretrained visual features |
+| Weight decay | 1e-5 | Light regularization against memorizing overlays |
+| Batch size | 8 | Fits ResNet-18 multimodal training in ~6–8 GB VRAM |
+| Pretrain epochs (SALICON) | 2 | Visual encoder converges quickly on SALICON |
+| Fine-tune epochs (UEyes) | 6 (`vit_only`: 4) | Enough for webpage adaptation with early stopping |
+| Early stopping | patience 2 on val CC | Stops when validation correlation stalls; restores best weights |
+| Gradient clip | max norm 1.0 | Prevents KL spikes from destabilizing fusion |
+| Seeds | 42 / 42,43,44 | Single run default; `--seeds` for mean±std robustness |
+
+CLI overrides: `--epochs-pretrain`, `--epochs-finetune`, `--batch-size`, `--seed`, `--seeds`, `--patience`, `--no-pretrain`, `--models`.
+
+**Training hardware (intended / reported):**
+
+| Role | Spec |
 | --- | --- |
-| Input size | 384 × 216 |
-| Max regions | 48 |
-| Optimizer | Adam |
-| Learning rate | 1e-4 |
-| Batch size | 8 |
-| Pretrain epochs (SALICON) | 2 |
-| Fine-tune epochs (UEyes) | 6 (`vit_only`: 4) |
-| Gradient clip | max norm 1.0 |
-| Seed | 42 |
+| Training | NVIDIA CUDA GPU (PyTorch CUDA wheel; README uses `cu128`), **≥8 GB VRAM**, **≥16 GB RAM**, **~100 GB** disk for datasets |
+| Demo / Dokploy | CPU container is enough: **2 vCPU**, **4–8 GB RAM**, **~20 GB** disk |
+| Exact card | Not persisted in older `results/`; current runs write `results/hardware.json` automatically |
 
-CLI overrides: `--epochs-pretrain`, `--epochs-finetune`, `--batch-size`, `--seed`, `--models`.
+**Overfitting analysis:** each epoch logs `train_loss`, `val_loss`, and `overfit_gap`. The best validation-CC checkpoint is kept. See `results/overfitting.json`.
 
 ---
 
@@ -141,9 +167,11 @@ The interactive prototype is a FastAPI app under `app/`.
 
 **Main user flows:**
 
-1. Upload a webpage screenshot → heatmap + overlay + ranked hotspots  
+1. Upload a **webpage** screenshot → heatmap + overlay + ranked hotspots  
 2. Enter a URL → Playwright captures screenshot + DOM → same prediction path  
-3. Try sample image from FiWi (`/api/sample`)
+3. Try a random bundled sample page (`/api/sample`)  
+
+**Upload gate:** screenshot uploads must look like website UIs (layout edges + DOM-like regions). Photos and non-page images are rejected with a clear 400 error (`src/data/website_gate.py`).
 
 Docker deployment exposes port **8000** and serves `uvicorn app.main:app`.
 
@@ -153,21 +181,26 @@ Docker deployment exposes port **8000** and serves `uvicorn app.main:app`.
 
 | Aspect | Setting |
 | --- | --- |
-| Pretrain data | SALICON train (+ small val sample) |
-| Fine-tune data | UEyes webpage train/val |
-| Test data | FiWi only (**149** images) |
+| Pretrain data | SALICON train (+ val monitor) |
+| Fine-tune data | UEyes webpage **train 346 / val 74** (internal test 75 unused for selection) |
+| Final test data | FiWi only (**149** images) |
 | Baseline | Center-bias Gaussian map |
-| Selection rule | Best multimodal fusion by FiWi **CC** → `best_multimodal_model.pth` |
+| Selection rule | Best multimodal fusion by **UEyes validation CC** → `best_multimodal_model.pth` |
+| Final reporting | FiWi metrics for the val-selected model only |
+| RQ2 ablation | `--no-pretrain` (no SALICON warm-start) |
+| Robustness | `--seeds 42,43,44` → mean±std on validation CC |
 | Metrics | CC ↑, NSS ↑, AUC-Judd ↑, SIM ↑, KL-Divergence ↓ |
 | Scope | Static **desktop** pages |
 
 Evaluation script: `src/evaluate.py` → `results/metrics.json`, figures, and RESULTS notes.
 
+**Current single-seed selection (from `results/history.json`):** `concat` wins on UEyes val CC (**0.6436**) over `attention` (**0.6384**). FiWi is used only afterward for held-out reporting.
+
 ---
 
 ## 4.8 Model Results
 
-On held-out **FiWi** (149 images), the best model is **`concat`**.
+On held-out **FiWi** (149 images), after **validation-based** selection, the reported model is **`concat`**.
 
 | Model | CC | NSS | AUC-Judd | SIM | KL ↓ |
 | --- | --- | --- | --- | --- | --- |
