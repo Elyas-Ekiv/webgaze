@@ -1,0 +1,14 @@
+{
+  "selected_model": "concat",
+  "selection_metric": "ueyes_val_cc",
+  "val_scores": {
+    "resnet_only": 0.6311767060518368,
+    "mlp_only": 0.3229641286455437,
+    "transformer_only": 0.3185231160035757,
+    "vit_only": 0.35153785272968796,
+    "concat": 0.6436488523019194,
+    "attention": 0.6383851127968871
+  },
+  "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing.",
+  "derived_from": "results/history.json (existing training run)"
+}

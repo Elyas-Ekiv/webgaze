@@ -30,6 +30,7 @@ from src.config import IMG_H, IMG_W, RESULTS  # noqa: E402
 from src.data.html_dom import boxes_to_dom, image_to_dom  # noqa: E402
 from src.explain import explain_attention  # noqa: E402
 from src.explain_ai import public_api_settings, save_api_settings  # noqa: E402
+from src.data.website_gate import assert_website_screenshot  # noqa: E402
 from src.infer import colorize_heatmap, heatmap_for_display, load_checkpoint, predict_bgr  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
@@ -472,6 +473,10 @@ async def predict(file: UploadFile | None = File(default=None), url: str = Form(
         image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise HTTPException(400, "That file is not a readable image.")
+        try:
+            assert_website_screenshot(image)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         try:
             return _predict(image, source="upload")
         except FileNotFoundError as exc:

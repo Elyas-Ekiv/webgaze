@@ -99,7 +99,7 @@ Open: http://127.0.0.1:8000
 1. Load FiWi rows only (held out)
 2. Score: center_bias, resnet_only, mlp_only, transformer_only,
           vit_only, concat, attention
-3. Pick best of concat vs attention by FiWi CC
+3. Pick best of concat vs attention by **UEyes validation CC** (FiWi is report-only)
 4. Save that checkpoint as models/best_multimodal_model.pth
 5. Write results/metrics.json + RESULTS.md
 6. Save figures: fiwi_metrics.png, training_curves.png, fiwi_qualitative.png

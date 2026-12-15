@@ -1,4 +1,4 @@
-"""Evaluate every saved model on held-out FiWi and write the results figures."""
+"""Evaluate held-out FiWi. Model selection uses UEyes validation only."""
 
 from __future__ import annotations
 
@@ -123,29 +123,79 @@ def plot_qualitative(model, device, frame: pd.DataFrame, dest: Path) -> None:
     plt.close(fig)
 
 
+def select_from_validation(history_path: Path, selection_path: Path) -> tuple[str, dict]:
+    """Pick the multimodal winner from UEyes validation CC, never from FiWi."""
+    if selection_path.exists():
+        payload = json.loads(selection_path.read_text(encoding="utf-8"))
+        name = payload.get("selected_model")
+        if name:
+            return str(name), payload
+
+    if not history_path.exists():
+        raise RuntimeError(
+            "Missing results/selection.json and results/history.json. "
+            "Run training first so the winner can be chosen on UEyes validation."
+        )
+    history = json.loads(history_path.read_text(encoding="utf-8"))
+    best_by_model: dict[str, float] = {}
+    for row in history:
+        name = row.get("model")
+        if name not in {"concat", "attention", "resnet_only", "mlp_only", "transformer_only", "vit_only"}:
+            continue
+        cc = float(row.get("CC", -1e9))
+        best_by_model[name] = max(cc, best_by_model.get(name, -1e9))
+    fusion = {name: best_by_model[name] for name in ("concat", "attention") if name in best_by_model}
+    if not fusion:
+        raise RuntimeError("No fusion validation scores found in history.json")
+    selected = max(fusion, key=fusion.get)
+    payload = {
+        "selected_model": selected,
+        "selection_metric": "ueyes_val_cc",
+        "val_scores": best_by_model,
+        "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing.",
+    }
+    selection_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return selected, payload
+
+
 def main() -> None:
     FIGURES.mkdir(parents=True, exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     frame = load_manifest()
     fiwi = frame[frame.dataset == "fiwi"]
     if fiwi.empty:
         raise RuntimeError("FiWi is missing from the manifest. It must stay held out for testing.")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    best_name, selection = select_from_validation(RESULTS / "history.json", RESULTS / "selection.json")
+    print(
+        "selected on UEyes validation:",
+        best_name,
+        "val scores",
+        selection.get("val_scores"),
+    )
+
     names = ["center_bias", "resnet_only", "mlp_only", "transformer_only", "vit_only", "concat", "attention"]
     table = {}
     for name in names:
-        print("evaluating", name)
+        print("evaluating FiWi", name)
         table[name] = score_model(name, fiwi, device)
         print(name, {key: round(value, 4) for key, value in table[name].items()})
 
-    fusion = {name: table[name]["CC"] for name in ("concat", "attention")}
-    best_name = max(fusion, key=fusion.get)
     source = MODELS_DIR / f"{best_name}.pth"
+    if not source.exists():
+        raise RuntimeError(f"Missing checkpoint for selected model: {source}")
     payload = torch.load(source, map_location="cpu", weights_only=False)
     torch.save(payload, MODELS_DIR / "best_multimodal_model.pth")
-    (RESULTS / "metrics.json").write_text(
-        json.dumps({"fiwi": table, "best_model": best_name, "fiwi_images": int(len(fiwi))}, indent=2),
-        encoding="utf-8",
-    )
+    metrics_payload = {
+        "fiwi": table,
+        "best_model": best_name,
+        "selection_metric": "ueyes_val_cc",
+        "selection": selection,
+        "fiwi_images": int(len(fiwi)),
+        "note": "best_model was selected on UEyes validation; FiWi scores are held-out test results only.",
+    }
+    (RESULTS / "metrics.json").write_text(json.dumps(metrics_payload, indent=2), encoding="utf-8")
     plot_metrics(table, FIGURES / "fiwi_metrics.png")
     plot_history(FIGURES / "training_curves.png")
     model, device, *_ = load_checkpoint(MODELS_DIR / "best_multimodal_model.pth", device)
@@ -153,7 +203,7 @@ def main() -> None:
     example_dir = ROOT / "app" / "static" / "examples"
     example_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(fiwi.iloc[0]["image"], example_dir / "sample.jpg")
-    print("best model", best_name)
+    print("best model (val-selected)", best_name, "FiWi CC", round(table[best_name]["CC"], 4))
 
 
 if __name__ == "__main__":

@@ -352,7 +352,25 @@ def process() -> pd.DataFrame:
         writer.writerow(["dataset", "split", "count"])
         for (dataset, split), group in frame.groupby(["dataset", "split"]):
             writer.writerow([dataset, split, len(group)])
-    print(frame.groupby(["dataset", "split"]).size())
+    counts = frame.groupby(["dataset", "split"]).size()
+    print(counts)
+    ueyes = frame[frame.dataset == "ueyes"]
+    stats = {
+        "source_ueyes_webpage_images": 495,
+        "ueyes_webpage_total": int(len(ueyes)),
+        "ueyes_webpage_train": int((ueyes.split == "train").sum()),
+        "ueyes_webpage_val": int((ueyes.split == "val").sum()),
+        "ueyes_webpage_test": int((ueyes.split == "test").sum()),
+        "fiwi_test": int(((frame.dataset == "fiwi") & (frame.split == "test")).sum()),
+        "salicon_train": int(((frame.dataset == "salicon") & (frame.split == "train")).sum()),
+        "salicon_val": int(((frame.dataset == "salicon") & (frame.split == "val")).sum()),
+        "split_policy": "UEyes webpage-only 70%/15%/15% with sklearn train_test_split seed=42",
+    }
+    from src.config import RESULTS
+
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / "dataset_stats.json").write_text(__import__("json").dumps(stats, indent=2), encoding="utf-8")
+    print("wrote", RESULTS / "dataset_stats.json")
     return frame
 
 
