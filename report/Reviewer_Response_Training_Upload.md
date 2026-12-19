@@ -51,6 +51,20 @@ No-pretrain seed-42 UEyes val CC: resnet_only 0.6086, concat 0.6060, attention 0
 - On the primary run, concat peaked at epoch 2 (val CC 0.6392) and stopped at epoch 4 after the train/val gap widened.
 - Written justification: `results/hparams_justification.md` and Chapter 4.5 table.
 
+## Inference time, model size, live-URL DOM
+
+| Item | Value |
+| --- | --- |
+| Concat parameters | 12,677,650 |
+| Concat checkpoint | 48.47 MB |
+| GPU screenshot end-to-end | 23.36 ms mean (30 repeats) |
+| CPU screenshot end-to-end | 42.18 ms mean (30 repeats) |
+| Live pages captured | 8 / 8 |
+| Mean capture time | 4359 ms |
+| Real DOM vs screenshot heatmap CC | 0.9984 |
+
+Live pages have no eye-tracking ground truth. The URL check confirms Playwright capture, real DOM features, and prediction agreement with the screenshot path. Artifacts: `results/runtime.json`, `results/url_eval.json`.
+
 ## Website-only uploads
 
 Uploaded images are checked by `src/data/website_gate.py` (aspect ratio, axis-aligned layout, page bands / whitespace, layout regions). Non-website photos are rejected with HTTP 400 before prediction.

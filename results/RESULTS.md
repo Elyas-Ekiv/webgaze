@@ -85,12 +85,44 @@ SALICON pretraining is judged on UEyes validation. FiWi is reported only after t
 | concat | 3 | 0.3057 | 0.0053 |
 | attention | 3 | 0.2984 | 0.0149 |
 
+## Model size and inference time
+
+Shipped `concat` checkpoint: 12,677,650 parameters, 48.47 MB.
+
+| Path | Device | Mean ms | Std ms | p95 ms |
+| --- | --- | --- | --- | --- |
+| screenshot end-to-end | cuda | 23.36 | 2.00 | 26.46 |
+| forward only | cuda | 7.48 | 0.76 | 8.76 |
+| screenshot end-to-end | cpu | 42.18 | 1.26 | 43.83 |
+| forward only | cpu | 29.19 | 1.16 | 31.00 |
+
+Timing uses 5 warmup runs and 30 repeats on one FiWi screenshot. See `results/runtime.json`.
+
+## Live-URL real DOM evaluation
+
+Captured 8 / 8 public pages with Playwright and real DOM boxes.
+
+| Measure | Value |
+| --- | --- |
+| Mean capture time | 4359 ms |
+| Mean real-DOM inference | 32.3 ms |
+| Mean screenshot-estimated inference | 47.2 ms |
+| Mean real-DOM regions | 11.2 |
+| Mean screenshot regions | 8.0 |
+| Heatmap CC, real DOM vs screenshot features | 0.9984 |
+| Heatmap SIM, real DOM vs screenshot features | 0.9812 |
+
+Live pages have no eye-tracking ground truth, so this evaluation checks that real DOM capture works and compares real-DOM heatmaps with screenshot-estimated heatmaps.
+
+See `results/url_eval.json`.
+
 Commands:
 
 ```bash
 python -m src.train --seeds 42,43,44
 python -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,attention
 python -m src.evaluate
+python -m src.runtime_eval
 ```
 
 See `results/experiment_protocol.json`, `results/hparams_justification.md`, and `results/overfitting.json`.

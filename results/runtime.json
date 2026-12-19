@@ -1,0 +1,94 @@
+{
+  "image": "fiwi_agoda.jpg",
+  "input_size": [
+    384,
+    216
+  ],
+  "models": [
+    {
+      "model": "resnet_only",
+      "parameters": 12283409,
+      "trainable_parameters": 12283409,
+      "checkpoint_mb": 46.96
+    },
+    {
+      "model": "mlp_only",
+      "parameters": 599763,
+      "trainable_parameters": 599763,
+      "checkpoint_mb": 2.31
+    },
+    {
+      "model": "transformer_only",
+      "parameters": 884179,
+      "trainable_parameters": 884179,
+      "checkpoint_mb": 3.41
+    },
+    {
+      "model": "vit_only",
+      "parameters": 2038161,
+      "trainable_parameters": 2038161,
+      "checkpoint_mb": 7.81
+    },
+    {
+      "model": "concat",
+      "parameters": 12677650,
+      "trainable_parameters": 12677650,
+      "checkpoint_mb": 48.47
+    },
+    {
+      "model": "attention",
+      "parameters": 12710546,
+      "trainable_parameters": 12710546,
+      "checkpoint_mb": 48.6
+    },
+    {
+      "model": "best_multimodal_model",
+      "selected": "concat",
+      "parameters": 12677650,
+      "checkpoint_mb": 48.47
+    }
+  ],
+  "inference": {
+    "cuda": {
+      "model": "concat",
+      "end_to_end_screenshot": {
+        "n": 30,
+        "mean_ms": 23.361993337554548,
+        "std_ms": 1.9951469855890498,
+        "median_ms": 23.44069999526255,
+        "p95_ms": 26.459980002255175
+      },
+      "forward_only": {
+        "n": 30,
+        "mean_ms": 7.484986669927214,
+        "std_ms": 0.7566754643283241,
+        "median_ms": 7.378700014669448,
+        "p95_ms": 8.760039988555944
+      },
+      "peak_allocated_gb": 0.081
+    },
+    "cpu": {
+      "model": "concat",
+      "end_to_end_screenshot": {
+        "n": 30,
+        "mean_ms": 42.17957999499049,
+        "std_ms": 1.257637773374916,
+        "median_ms": 41.91279999213293,
+        "p95_ms": 43.82667000609217
+      },
+      "forward_only": {
+        "n": 30,
+        "mean_ms": 29.1889166663168,
+        "std_ms": 1.162507095993702,
+        "median_ms": 29.11499998299405,
+        "p95_ms": 30.999535002047196
+      }
+    }
+  },
+  "protocol": {
+    "warmup": 5,
+    "repeats": 30,
+    "end_to_end_screenshot": "resize + image-to-DOM features + forward pass",
+    "forward_only": "model forward after features are already on device"
+  }
+}

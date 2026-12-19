@@ -23,6 +23,7 @@ $py = "$env:USERPROFILE\anaconda3\python.exe"
 & $py -m src.train --seeds 42,43,44
 & $py -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,attention
 & $py -m src.evaluate
+& $py -m src.runtime_eval
 & $py -m src.report
 & $py -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```

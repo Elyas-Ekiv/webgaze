@@ -270,6 +270,58 @@ def write_results_markdown(payload: dict) -> None:
                 f"| {name} | {row['n']} | {row['mean']:.4f} | {row['std']:.4f} |"
             )
 
+    runtime = _load_json(RESULTS / "runtime.json") or {}
+    if runtime:
+        best_size = next((row for row in runtime.get("models", []) if row.get("model") == "best_multimodal_model"), {})
+        cuda = (runtime.get("inference") or {}).get("cuda") or {}
+        cpu = (runtime.get("inference") or {}).get("cpu") or {}
+        lines.extend(
+            [
+                "",
+                "## Model size and inference time",
+                "",
+                f"Shipped `{best}` checkpoint: {int(best_size.get('parameters', 0)):,} parameters, {best_size.get('checkpoint_mb', '—')} MB.",
+                "",
+                "| Path | Device | Mean ms | Std ms | p95 ms |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for device_name, block in (("cuda", cuda), ("cpu", cpu)):
+            for key, label in (("end_to_end_screenshot", "screenshot end-to-end"), ("forward_only", "forward only")):
+                row = block.get(key) or {}
+                if row:
+                    lines.append(
+                        f"| {label} | {device_name} | {row['mean_ms']:.2f} | {row['std_ms']:.2f} | {row['p95_ms']:.2f} |"
+                    )
+        lines.append("")
+        lines.append("Timing uses 5 warmup runs and 30 repeats on one FiWi screenshot. See `results/runtime.json`.")
+
+    url_eval = _load_json(RESULTS / "url_eval.json") or {}
+    url_summary = url_eval.get("summary") or {}
+    if url_summary:
+        lines.extend(
+            [
+                "",
+                "## Live-URL real DOM evaluation",
+                "",
+                f"Captured {url_summary.get('succeeded', 0)} / {url_summary.get('attempted', 0)} public pages with Playwright and real DOM boxes.",
+                "",
+                "| Measure | Value |",
+                "| --- | --- |",
+                f"| Mean capture time | {url_summary.get('mean_capture_ms', 0):.0f} ms |",
+                f"| Mean real-DOM inference | {url_summary.get('mean_real_dom_infer_ms', 0):.1f} ms |",
+                f"| Mean screenshot-estimated inference | {url_summary.get('mean_screenshot_infer_ms', 0):.1f} ms |",
+                f"| Mean real-DOM regions | {url_summary.get('mean_real_dom_regions', 0):.1f} |",
+                f"| Mean screenshot regions | {url_summary.get('mean_screenshot_regions', 0):.1f} |",
+                f"| Heatmap CC, real DOM vs screenshot features | {url_summary.get('mean_heatmap_cc_dom_vs_screenshot', 0):.4f} |",
+                f"| Heatmap SIM, real DOM vs screenshot features | {url_summary.get('mean_heatmap_sim_dom_vs_screenshot', 0):.4f} |",
+                "",
+                url_summary.get("note", ""),
+                "",
+                "See `results/url_eval.json`.",
+            ]
+        )
+
     lines.extend(
         [
             "",
@@ -279,6 +331,7 @@ def write_results_markdown(payload: dict) -> None:
             "python -m src.train --seeds 42,43,44",
             "python -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,attention",
             "python -m src.evaluate",
+            "python -m src.runtime_eval",
             "```",
             "",
             "See `results/experiment_protocol.json`, `results/hparams_justification.md`, and `results/overfitting.json`.",

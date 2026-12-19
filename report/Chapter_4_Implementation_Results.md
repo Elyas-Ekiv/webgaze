@@ -195,7 +195,8 @@ Docker deployment exposes port **8000** and serves `uvicorn app.main:app`.
 | Metrics | CC ↑, NSS ↑, AUC-Judd ↑, SIM ↑, KL-Divergence ↓ |
 | Scope | Static **desktop** pages |
 
-Evaluation script: `src/evaluate.py` → `results/metrics.json`, figures, and RESULTS notes.
+Evaluation script: `src/evaluate.py` → `results/metrics.json`, figures, and RESULTS notes.  
+Runtime / live-URL script: `src/runtime_eval.py` → `results/runtime.json` and `results/url_eval.json`.
 
 **Primary seed-42 selection:** `concat` wins on UEyes val CC (**0.6392**) over `attention` (**0.6308**). Across seeds 42/43/44, mean val CC is concat **0.6357 ± 0.0031** and attention **0.6371 ± 0.0057**. FiWi is used only afterward for held-out reporting. The shipped checkpoint stays the seed-42 validation winner.
 
@@ -233,6 +234,19 @@ Saliency is not classification, so there is **no single accuracy %**. Performanc
 
 **Val-selected concat scores:** CC ≈ **0.311**, NSS ≈ **1.075**, AUC-Judd ≈ **0.771**, SIM ≈ **0.285**, KL ≈ **1.678**.
 
+**Model size and inference time (concat, `results/runtime.json`):**
+
+| Item | Value |
+| --- | --- |
+| Parameters | 12,677,650 |
+| Checkpoint size | 48.47 MB |
+| GPU screenshot end-to-end | 23.36 ± 2.00 ms |
+| GPU forward only | 7.48 ± 0.76 ms |
+| CPU screenshot end-to-end | 42.18 ± 1.26 ms |
+| CPU forward only | 29.19 ± 1.16 ms |
+
+Timing used 5 warmup runs and 30 repeats on one FiWi screenshot. End-to-end includes resize, image-to-DOM features, and the forward pass.
+
 ---
 
 ## 4.10 Comparative Results
@@ -244,7 +258,8 @@ Key comparisons on FiWi:
 - **Structure-only:** `mlp_only` / `transformer_only` underperform → image appearance remains essential.  
 - **ViT baseline:** `vit_only` (CC 0.194) is weaker than ResNet under this data/compute setup.  
 - **Center bias:** All strong models beat the Gaussian center prior (CC 0.182).  
-- **RQ2:** skipping SALICON pretraining lowered seed-42 val CC for resnet_only, concat, and attention.
+- **RQ2:** skipping SALICON pretraining lowered seed-42 val CC for resnet_only, concat, and attention.  
+- **Live URL / real DOM:** 8/8 public pages captured. Real DOM averaged 11.2 regions versus 8.0 screenshot-estimated regions and recovered text/font cues. Heatmaps stayed very close (mean CC 0.9984). These live pages have no eye-tracking labels, so this is a runtime and agreement check, not a FiWi accuracy score.
 
 **Defendable claim:** under this protocol, the fusion winner is chosen on UEyes validation, then scored on held-out FiWi. Multimodal models and ResNet-only both beat structure-only baselines and center bias.
 
@@ -276,6 +291,8 @@ The working prototype demonstrates end-to-end use:
 
 Operational checks: `GET /api/health`, `POST /api/predict`, `GET /api/sample`. Local run uses Uvicorn on port 8000; containerized run matches Dokploy/Docker deployment.
 
+Live-URL evaluation (`results/url_eval.json`): mean capture **4359 ms**, mean real-DOM inference **32.3 ms**. Example pages included Wikipedia, Hacker News, Python.org, BBC News, and GitHub.
+
 ---
 
 ## 4.13 Results Summary
@@ -287,6 +304,8 @@ Operational checks: `GET /api/health`, `POST /api/predict`, `GET /api/sample`. L
 | Val-selected CC / AUC-Judd | 0.311 / 0.771 |
 | vs ResNet-only | FiWi CC is essentially tied (0.311 vs 0.312); selection did not use FiWi |
 | vs attention fusion | Concat won seed-42 validation; attention had a slightly higher seed-42 FiWi CC |
+| Model size / GPU latency | 12.68M parameters, 48.47 MB, 23.4 ms screenshot inference |
+| Live-URL DOM check | 8/8 pages captured; real-DOM vs screenshot heatmap CC 0.998 |
 | Deliverable | Trained weights + FastAPI WebGaze demo |
 | Data note | WebSaliency unused; SALICON + UEyes + FiWi only |
 

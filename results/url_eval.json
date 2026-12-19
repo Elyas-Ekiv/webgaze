@@ -1,0 +1,122 @@
+{
+  "summary": {
+    "model": "concat",
+    "device": "cuda",
+    "attempted": 8,
+    "succeeded": 8,
+    "note": "Live pages have no eye-tracking ground truth, so this evaluation checks that real DOM capture works and compares real-DOM heatmaps with screenshot-estimated heatmaps.",
+    "mean_capture_ms": 4358.6125,
+    "mean_real_dom_infer_ms": 32.25875,
+    "mean_screenshot_infer_ms": 47.205,
+    "mean_real_dom_regions": 11.25,
+    "mean_screenshot_regions": 8.0,
+    "mean_heatmap_cc_dom_vs_screenshot": 0.9984,
+    "mean_heatmap_sim_dom_vs_screenshot": 0.9811875
+  },
+  "pages": [
+    {
+      "url": "https://example.com/",
+      "ok": true,
+      "capture_ms": 8461.8,
+      "real_dom_infer_ms": 103.38,
+      "screenshot_infer_ms": 21.28,
+      "real_dom_regions": 7,
+      "screenshot_regions": 5,
+      "boxes_with_text": 7,
+      "boxes_with_font": 7,
+      "heatmap_cc_dom_vs_screenshot": 0.9999,
+      "heatmap_sim_dom_vs_screenshot": 0.9936
+    },
+    {
+      "url": "https://www.wikipedia.org/",
+      "ok": true,
+      "capture_ms": 5278.6,
+      "real_dom_infer_ms": 19.41,
+      "screenshot_infer_ms": 26.28,
+      "real_dom_regions": 13,
+      "screenshot_regions": 18,
+      "boxes_with_text": 15,
+      "boxes_with_font": 48,
+      "heatmap_cc_dom_vs_screenshot": 0.9999,
+      "heatmap_sim_dom_vs_screenshot": 0.9881
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Web_page",
+      "ok": true,
+      "capture_ms": 2330.3,
+      "real_dom_infer_ms": 16.97,
+      "screenshot_infer_ms": 23.81,
+      "real_dom_regions": 3,
+      "screenshot_regions": 14,
+      "boxes_with_text": 18,
+      "boxes_with_font": 48,
+      "heatmap_cc_dom_vs_screenshot": 0.9996,
+      "heatmap_sim_dom_vs_screenshot": 0.9827
+    },
+    {
+      "url": "https://news.ycombinator.com/",
+      "ok": true,
+      "capture_ms": 3149.3,
+      "real_dom_infer_ms": 35.13,
+      "screenshot_infer_ms": 193.61,
+      "real_dom_regions": 45,
+      "screenshot_regions": 1,
+      "boxes_with_text": 39,
+      "boxes_with_font": 48,
+      "heatmap_cc_dom_vs_screenshot": 0.9905,
+      "heatmap_sim_dom_vs_screenshot": 0.9434
+    },
+    {
+      "url": "https://www.python.org/",
+      "ok": true,
+      "capture_ms": 3814.3,
+      "real_dom_infer_ms": 27.64,
+      "screenshot_infer_ms": 32.32,
+      "real_dom_regions": 9,
+      "screenshot_regions": 8,
+      "boxes_with_text": 45,
+      "boxes_with_font": 48,
+      "heatmap_cc_dom_vs_screenshot": 0.9995,
+      "heatmap_sim_dom_vs_screenshot": 0.9889
+    },
+    {
+      "url": "https://httpbin.org/html",
+      "ok": true,
+      "capture_ms": 2671.4,
+      "real_dom_infer_ms": 16.29,
+      "screenshot_infer_ms": 25.23,
+      "real_dom_regions": 2,
+      "screenshot_regions": 1,
+      "boxes_with_text": 2,
+      "boxes_with_font": 2,
+      "heatmap_cc_dom_vs_screenshot": 0.9999,
+      "heatmap_sim_dom_vs_screenshot": 0.9862
+    },
+    {
+      "url": "https://www.bbc.com/news",
+      "ok": true,
+      "capture_ms": 2736.5,
+      "real_dom_infer_ms": 19.72,
+      "screenshot_infer_ms": 29.36,
+      "real_dom_regions": 2,
+      "screenshot_regions": 9,
+      "boxes_with_text": 46,
+      "boxes_with_font": 48,
+      "heatmap_cc_dom_vs_screenshot": 0.999,
+      "heatmap_sim_dom_vs_screenshot": 0.9851
+    },
+    {
+      "url": "https://github.com/",
+      "ok": true,
+      "capture_ms": 6426.7,
+      "real_dom_infer_ms": 19.53,
+      "screenshot_infer_ms": 25.75,
+      "real_dom_regions": 9,
+      "screenshot_regions": 8,
+      "boxes_with_text": 6,
+      "boxes_with_font": 48,
+      "heatmap_cc_dom_vs_screenshot": 0.9989,
+      "heatmap_sim_dom_vs_screenshot": 0.9815
+    }
+  ]
+}

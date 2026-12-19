@@ -14,6 +14,12 @@ from docx.text.paragraph import Paragraph
 
 from src.config import FIGURES, REPORT_DIR, RESULTS, ROOT
 
+
+def _load_json(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
 _CANDIDATES = [
     Path(r"c:\Users\Admin\Downloads\DS and AI-CSDS4105 - Final Review Report Template-Research (1).docx"),
     Path(r"c:\Users\Admin\Downloads\DS and AI-CSDS4105 - Final Review Report Template-Research.docx"),
@@ -99,6 +105,13 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
     visual_scores = table.get("resnet_only", {})
     center = table.get("center_bias", {})
     attention = table.get("attention", {})
+    stats = _load_json(RESULTS / "dataset_stats.json")
+    hardware = _load_json(RESULTS / "hardware.json")
+    runtime = _load_json(RESULTS / "runtime.json")
+    url_eval = _load_json(RESULTS / "url_eval.json")
+    overfitting = _load_json(RESULTS / "overfitting.json")
+    seed_summary = _load_json(RESULTS / "seed_summary_pretrain.json")
+    no_pretrain = _load_json(RESULTS / "selection_no_pretrain.json")
 
     anchor = _find_paragraph(doc, "appendices") or _find_paragraph(doc, "references")
     if anchor is None:
@@ -143,15 +156,24 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
         "FastAPI and Uvicorn for the demo API, and Playwright (Chromium) for live webpage capture. "
         "Supporting libraries include OpenCV, NumPy, Pandas, Pillow, SciPy, Matplotlib, Seaborn, "
         "and python-docx. Container deployment uses Docker/Dokploy with the project Dockerfile. "
-        "The demo runs at http://127.0.0.1:8000.",
+        f"The training run used {hardware.get('os', 'Windows')}, {hardware.get('cpu', 'the local CPU')}, "
+        f"{hardware.get('ram_gb', '—')} GB RAM, and {hardware.get('gpu_name', 'a CUDA GPU')} "
+        f"with {hardware.get('gpu_memory_gb', '—')} GB VRAM "
+        f"(PyTorch {hardware.get('torch', 'CUDA')}). Peak allocated training VRAM was "
+        f"{hardware.get('peak_allocated_gb', '—')} GB. The demo runs at http://127.0.0.1:8000.",
     )
 
     _add_heading_before(anchor, "7.3 Dataset Implementation", 2)
     _add_body_before(
         anchor,
         "Public datasets are used in stages and are not merged into one training set. "
-        "SALICON pretrains general visual attention, UEyes fine-tunes on webpage/UI screenshots, "
-        "and FiWi is held out for final testing (149 webpage screenshots). "
+        f"SALICON pretrains general visual attention ({stats.get('salicon_train', 10000)} train / "
+        f"{stats.get('salicon_val', 400)} val). UEyes contributes "
+        f"{stats.get('ueyes_webpage_total', 495)} webpage screenshots only, split "
+        f"{stats.get('ueyes_webpage_train', 346)} / {stats.get('ueyes_webpage_val', 74)} / "
+        f"{stats.get('ueyes_webpage_test', 75)} for train / validation / unused internal test "
+        "(70% / 15% / 15%, seed 42). FiWi is held out for final testing "
+        f"({payload['fiwi_images']} webpage screenshots). "
         "WebSaliency was listed in the original plan, but no reliable public download was available, "
         "so the implemented pipeline uses SALICON + UEyes + FiWi only. "
         "Structural features are estimated from screenshots during training; the URL demo fills the "
@@ -174,29 +196,40 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
     _add_body_before(
         anchor,
         "Training follows the staged plan from Chapters 3 and 5. Default settings: input size 384×216, "
-        "max 48 regions, Adam optimizer, learning rate 1e-4, batch size 8, SALICON pretrain epochs 2, "
-        "UEyes fine-tune epochs 6 (vit_only: 4), gradient clipping at norm 1.0, and seed 42. "
+        "max 48 regions, Adam optimizer, learning rate 1e-4, weight decay 1e-5, batch size 8, "
+        "SALICON pretrain epochs 2, UEyes fine-tune epochs 6 (vit_only: 4), gradient clipping at norm 1.0, "
+        "and primary seed 42. These values were chosen for this small webpage set: 1e-4 preserves "
+        "ImageNet/SALICON features, batch size 8 fits the measured run, and 6 fine-tune epochs are enough "
+        "because validation CC usually peaks early. Early stopping uses patience 2 on UEyes validation CC "
+        "and restores the best epoch. "
+        f"On the primary concat run, validation CC peaked at epoch {overfitting.get('concat', {}).get('best_epoch', 2)} "
+        f"and training stopped at epoch {overfitting.get('concat', {}).get('epochs_run', 4)} after the "
+        f"train/validation gap reached {float(overfitting.get('concat', {}).get('final_overfit_gap', 0)):.3f}. "
         "ResNet-based multimodal models load matching SALICON-pretrained visual weights before fine-tuning. "
+        "A no-pretrain ablation and repeated seeds 42/43/44 were also run. "
         "Checkpoints are stored under models/; training history is stored in results/history.json. "
-        "Final multimodal selection is decided by UEyes validation CC; FiWi is held out for reporting only.",
+        "Final multimodal selection is decided by UEyes validation CC; FiWi is held out for reporting only. "
+        "Full justification: results/hparams_justification.md and results/overfitting.json.",
     )
 
     _add_heading_before(anchor, "7.6 System / Application Implementation", 2)
     _add_body_before(
         anchor,
         "The prototype is a FastAPI application under app/. Users can upload a screenshot or enter a URL. "
-        "URL mode uses Playwright to capture a desktop screenshot and DOM region boxes, then runs the same "
-        "inference path as uploads. The API returns the screenshot, color heatmap, overlay, region summary, "
-        "and ranked hotspots. Core routes include GET /, GET /api/health, POST /api/predict, and GET /api/sample.",
+        "Uploaded files must look like webpage screenshots; photos and non-page images are rejected with HTTP 400 "
+        "by src/data/website_gate.py. URL mode uses Playwright to capture a desktop screenshot and DOM region boxes, "
+        "then runs the same inference path as uploads. The API returns the screenshot, color heatmap, overlay, "
+        "region summary, and ranked hotspots. Core routes include GET /, GET /api/health, POST /api/predict, and GET /api/sample.",
     )
 
     _add_heading_before(anchor, "7.7 Experimental Setup", 2)
     _add_body_before(
         anchor,
-        f"Pretraining uses SALICON, fine-tuning uses UEyes webpage splits, and final testing uses FiWi only "
-        f"({payload['fiwi_images']} images). A center-bias Gaussian baseline is included because webpage "
-        "fixations often concentrate near the screen center. Metrics are CC, NSS, AUC-Judd, SIM "
-        "(higher is better) and KL-Divergence (lower is better). Scope is static desktop pages.",
+        f"Pretraining uses SALICON, fine-tuning uses UEyes webpage train/validation, and final testing uses FiWi only "
+        f"({payload['fiwi_images']} images). Model selection uses UEyes validation CC only. "
+        "A center-bias Gaussian baseline is included because webpage fixations often concentrate near the screen center. "
+        "Metrics are CC, NSS, AUC-Judd, SIM (higher is better) and KL-Divergence (lower is better). "
+        "Scope is static desktop pages.",
     )
 
     _add_heading_before(anchor, "7.8 Model Results", 2)
@@ -246,6 +279,27 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
         "Structure-only models score much lower, confirming that appearance remains essential. "
         f"All strong models beat the center-bias baseline (CC {center.get('CC', 0):.4f}).",
     )
+    seed_agg = (seed_summary.get("aggregate_val_cc") or {})
+    concat_seed = seed_agg.get("concat") or {}
+    attention_seed = seed_agg.get("attention") or {}
+    no_pretrain_val = no_pretrain.get("val_scores") or {}
+    if concat_seed:
+        _add_body_before(
+            anchor,
+            "Repeated seeds 42/43/44 gave mean UEyes validation CC "
+            f"{float(concat_seed.get('mean_val_cc', 0)):.4f} ± {float(concat_seed.get('std_val_cc', 0)):.4f} for concat and "
+            f"{float(attention_seed.get('mean_val_cc', 0)):.4f} ± {float(attention_seed.get('std_val_cc', 0)):.4f} for attention. "
+            "Seed 42 selected concat; seeds 43 and 44 selected attention. The shipped checkpoint remains the seed-42 validation winner.",
+        )
+    if no_pretrain_val:
+        _add_body_before(
+            anchor,
+            "RQ2 no-pretrain seed-42 validation CC was "
+            f"resnet_only {float(no_pretrain_val.get('resnet_only', 0)):.4f}, "
+            f"concat {float(no_pretrain_val.get('concat', 0)):.4f}, and "
+            f"attention {float(no_pretrain_val.get('attention', 0)):.4f}. "
+            "SALICON pretraining raised validation CC for all three models.",
+        )
 
     _add_heading_before(anchor, "7.11 Error / Failure Analysis", 2)
     _add_body_before(
@@ -264,6 +318,34 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
         "returns heatmap overlays with ranked hotspots. This fulfills the optional web-based prototype "
         "described in Chapter 6 Future Work. Health and sample endpoints support quick demonstration.",
     )
+    best_size = next((row for row in runtime.get("models", []) if row.get("model") == "best_multimodal_model"), {})
+    cuda = (runtime.get("inference") or {}).get("cuda") or {}
+    cpu = (runtime.get("inference") or {}).get("cpu") or {}
+    if best_size:
+        _add_body_before(
+            anchor,
+            f"The shipped concat model has {int(best_size.get('parameters', 0)):,} parameters and a "
+            f"{best_size.get('checkpoint_mb')} MB checkpoint. "
+            f"On this machine, screenshot end-to-end inference averaged "
+            f"{float((cuda.get('end_to_end_screenshot') or {}).get('mean_ms', 0)):.1f} ms on GPU and "
+            f"{float((cpu.get('end_to_end_screenshot') or {}).get('mean_ms', 0)):.1f} ms on CPU "
+            "(5 warmup + 30 timed repeats). Forward-only GPU time was "
+            f"{float((cuda.get('forward_only') or {}).get('mean_ms', 0)):.1f} ms.",
+        )
+    url_summary = url_eval.get("summary") or {}
+    if url_summary:
+        _add_body_before(
+            anchor,
+            f"Live-URL mode was evaluated on {url_summary.get('succeeded', 0)} of "
+            f"{url_summary.get('attempted', 0)} public pages. Mean capture time was "
+            f"{float(url_summary.get('mean_capture_ms', 0)):.0f} ms. Real DOM recovered text and font cues "
+            f"and averaged {float(url_summary.get('mean_real_dom_regions', 0)):.1f} regions, versus "
+            f"{float(url_summary.get('mean_screenshot_regions', 0)):.1f} screenshot-estimated regions. "
+            f"The real-DOM and screenshot heatmaps stayed very close "
+            f"(mean CC {float(url_summary.get('mean_heatmap_cc_dom_vs_screenshot', 0)):.4f}, "
+            f"SIM {float(url_summary.get('mean_heatmap_sim_dom_vs_screenshot', 0)):.4f}). "
+            "These live pages have no eye-tracking labels, so this check measures runtime and agreement, not FiWi accuracy.",
+        )
 
     _add_heading_before(anchor, "7.13 Results Summary", 2)
     _add_body_before(
@@ -271,7 +353,7 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
         f"Best model: {best}. Test set: FiWi ({payload['fiwi_images']} held-out images). "
         f"Best CC / AUC-Judd: {best_scores['CC']:.4f} / {best_scores['AUC-Judd']:.4f}. "
         "The winner is chosen on UEyes validation CC. WebSaliency was not used. Deliverables include trained "
-        "weights, metrics/figures under results/, and the FastAPI WebGaze demo.",
+        "weights, metrics/figures under results/, runtime and live-URL checks, and the FastAPI WebGaze demo.",
     )
 
     _add_heading_before(anchor, "7.14 Chapter Summary", 2)

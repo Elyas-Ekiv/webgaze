@@ -65,9 +65,11 @@ cd "C:\Users\Admin\Desktop\course project"
 & $py -m src.data.download      # 1. get datasets into data/raw
 & $py -m src.data.preprocess    # 2. resize + DOM features + manifest
 & $py -m src.eda                # 3. make EDA figures
-& $py -m src.train              # 4. SALICON pretrain + UEyes fine-tune
-& $py -m src.evaluate           # 5. FiWi metrics + best_multimodal_model.pth
-& $py -m src.report             # 6. append Chapter 7 into Word report
+& $py -m src.train --seeds 42,43,44
+& $py -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,attention
+& $py -m src.evaluate           # FiWi metrics + best_multimodal_model.pth
+& $py -m src.runtime_eval       # model size, latency, live-URL DOM
+& $py -m src.report             # append Chapter 7 into Word report
 & $py -m playwright install chromium   # once, for URL demo
 & $py -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
@@ -148,6 +150,7 @@ course project/
 │   ├── config.py
 │   ├── train.py
 │   ├── evaluate.py
+│   ├── runtime_eval.py
 │   ├── infer.py
 │   ├── eda.py
 │   ├── report.py
@@ -335,6 +338,12 @@ Implements standard saliency metrics (Bylinskii-style):
 - Writes `metrics.json`, plots, copies best fusion → `best_multimodal_model.pth`  
 - Copies one FiWi image to `app/static/examples/sample.jpg`
 
+#### `src/runtime_eval.py`
+- Counts parameters and checkpoint size for every saved model  
+- Times concat screenshot inference on GPU and CPU (5 warmup + 30 repeats)  
+- Captures 8 public URLs with Playwright and compares real-DOM heatmaps with screenshot-estimated heatmaps  
+- Writes `results/runtime.json` and `results/url_eval.json`
+
 #### `src/infer.py`
 Inference helpers used by demo + qualitative plots:
 
@@ -401,6 +410,8 @@ If GSAP fails to load or the visitor prefers reduced motion, the page works with
 | `results/history.json` | Training curves data |
 | `results/figures/` | PNGs for report |
 | `results/RESULTS.md` | Human-readable metrics table |
+| `results/runtime.json` | Parameter counts and inference timing |
+| `results/url_eval.json` | Live-URL capture and real-DOM agreement |
 | `report/Final_Review_Report_with_Results.docx` | Official report + results chapter |
 | `report/Team_Code_Guide.md` / `.docx` | This document |
 
@@ -455,6 +466,21 @@ Up to **48** regions; unused slots are masked out so the Transformer ignores the
 
 **Claim you can defend:** the shipped model is chosen on UEyes validation CC, then scored on held-out FiWi. Concat won seed-42 validation; FiWi CC is close across concat, attention, and ResNet-only.
 
+### Size, latency, and live URL
+
+| Item | Value |
+| --- | --- |
+| Concat parameters | 12,677,650 |
+| Concat checkpoint | 48.47 MB |
+| GPU screenshot end-to-end | 23.36 ± 2.00 ms |
+| GPU forward only | 7.48 ms |
+| CPU screenshot end-to-end | 42.18 ± 1.26 ms |
+| Live pages captured | 8 / 8 |
+| Mean capture time | 4359 ms |
+| Real DOM vs screenshot heatmap CC / SIM | 0.9984 / 0.9812 |
+
+Live pages have no eye-tracking labels. The URL check confirms Playwright capture and real DOM features; heatmaps stay close because the visual branch dominates.
+
 ---
 
 ## 8. Common evaluation Q&A
@@ -466,7 +492,10 @@ A: Saliency doesn’t use classification accuracy. We report CC / NSS / AUC-Judd
 A: Webpages have structure. Visual-only models miss layout cues. On this retrain, concat won UEyes validation; FiWi CC for concat and ResNet-only is essentially tied, so we do not claim a FiWi win that the held-out scores do not show.
 
 **Q: Do you use real HTML in training?**  
-A: Feature schema matches DOM fields. Training screenshots use estimated regions (image-to-DOM). Live URL inference uses real DOM boxes from Playwright.
+A: Feature schema matches DOM fields. Training screenshots use estimated regions (image-to-DOM). Live URL inference uses real DOM boxes from Playwright. On 8 public pages, capture succeeded and real-DOM heatmaps stayed close to the screenshot path (mean CC 0.9984).
+
+**Q: How big and how fast is the model?**  
+A: The shipped concat checkpoint has 12,677,650 parameters and is 48.47 MB. Screenshot inference averaged 23.4 ms on this GPU and 42.2 ms on CPU.
 
 **Q: Why not WebSaliency?**  
 A: No reliable public download; report Ch.5 already notes we use SALICON + UEyes + FiWi.
@@ -521,6 +550,7 @@ Everyone should still know the 60-second pitch:
 | Metrics math | `src/metrics/saliency.py` |
 | Train loop | `src/train.py` |
 | FiWi scores | `src/evaluate.py` |
+| Model size, latency, live URL | `src/runtime_eval.py` |
 | Predict one image | `src/infer.py` |
 | EDA plots | `src/eda.py` |
 | Word results chapter | `src/report.py` |
