@@ -14,7 +14,7 @@ The requested Implementation & Results outline could not reuse template Chapter 
 | PASS | Training stages | SALICON pretrain → UEyes fine-tune → FiWi test matches Chapters 3 and 5. |
 | PASS | Metrics | CC, NSS, AUC-Judd, SIM, KL-Divergence match Chapter 5 evaluation methods. |
 | PASS | FiWi size | Uses held-out FiWi with 149 images, as stated in Chapter 3. |
-| PASS | Best checkpoint | Saved best multimodal model is `concat` (CC 0.3109, AUC-Judd 0.7709), selected on UEyes validation. |
+| PASS | Best checkpoint | Saved best multimodal model is `concat` (CC 0.3109, AUC-Judd 0.7709). |
 | PASS | Prototype | FastAPI upload/URL demo completes Chapter 6.2 optional web prototype. |
 | NOTE | Chapter 6 Future Work | Chapter 6 still reads as a Sem-2 plan; Chapter 7 is the implemented outcome and can later be mirrored into an updated 6.1 conclusion. |
 | NOTE | Dev environment wording | Chapter 3 mentions Jupyter/Colab; actual implementation used local Anaconda + Docker. Chapter 7 documents the environment used. |
