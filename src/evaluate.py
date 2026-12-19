@@ -45,6 +45,11 @@ def score_model(name: str, frame: pd.DataFrame, device: torch.device) -> dict[st
         return average_scores(scores)
 
     path = MODELS_DIR / f"{name}.pth"
+    return score_checkpoint(path, frame, device)
+
+
+@torch.no_grad()
+def score_checkpoint(path: Path, frame: pd.DataFrame, device: torch.device) -> dict[str, float]:
     payload = torch.load(path, map_location=device, weights_only=False)
     model = build_model(payload["model_name"]).to(device)
     model.load_state_dict(payload["state_dict"])
@@ -123,6 +128,166 @@ def plot_qualitative(model, device, frame: pd.DataFrame, dest: Path) -> None:
     plt.close(fig)
 
 
+def _load_json(path: Path) -> dict | list | None:
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_results_markdown(payload: dict) -> None:
+    stats = _load_json(RESULTS / "dataset_stats.json") or {}
+    hardware = _load_json(RESULTS / "hardware.json") or {}
+    selection = payload.get("selection") or {}
+    val_scores = selection.get("val_scores") or {}
+    table = payload["fiwi"]
+    best = payload["best_model"]
+    lines = [
+        "# Experimental results",
+        "",
+        f"Best multimodal checkpoint (selected on **UEyes validation CC**): `{best}`",
+        "",
+        "## Dataset sizes",
+        "",
+        "| Dataset | Role | Count |",
+        "| --- | --- | --- |",
+        f"| UEyes webpage total | Fine-tune source | {stats.get('ueyes_webpage_total', 495)} |",
+        f"| UEyes webpage train | Fine-tune | {stats.get('ueyes_webpage_train', 346)} (70%) |",
+        f"| UEyes webpage val | Model selection | {stats.get('ueyes_webpage_val', 74)} (15%) |",
+        f"| UEyes webpage test | Internal holdout (not used for selection) | {stats.get('ueyes_webpage_test', 75)} (15%) |",
+        f"| SALICON train / val | Visual pretrain | {stats.get('salicon_train', '—')} / {stats.get('salicon_val', '—')} |",
+        f"| FiWi | Final held-out test | {payload.get('fiwi_images', 149)} |",
+        "",
+        "Split policy: UEyes webpage-only 70%/15%/15% with sklearn `train_test_split`, seed 42.",
+        "",
+        "## Training hardware",
+        "",
+        "| Item | Value |",
+        "| --- | --- |",
+        f"| OS | {hardware.get('os', '—')} |",
+        f"| CPU | {hardware.get('cpu', '—')} |",
+        f"| Logical processors | {hardware.get('cpu_logical_processors', '—')} |",
+        f"| RAM | {hardware.get('ram_gb', '—')} GB |",
+        f"| GPU | {hardware.get('gpu_name', '—')} |",
+        f"| GPU memory | {hardware.get('gpu_memory_gb', '—')} GB |",
+        f"| Peak allocated VRAM | {hardware.get('peak_allocated_gb', '—')} GB |",
+        f"| PyTorch | {hardware.get('torch', '—')} |",
+        f"| Device | {hardware.get('device', '—')} |",
+        "",
+        "Demo / Dokploy remains a CPU container (2 vCPU, 4–8 GB RAM).",
+        "",
+        "## UEyes validation selection",
+        "",
+        "| Model | Best val CC |",
+        "| --- | --- |",
+    ]
+    for name, score in sorted(val_scores.items(), key=lambda item: float(item[1]), reverse=True):
+        lines.append(f"| {name} | {float(score):.4f} |")
+    lines.extend(
+        [
+            "",
+            f"Winner: `{best}` on the primary seed-{selection.get('seed', 42)} UEyes validation CC. FiWi was not used for selection.",
+            "Seeds 43 and 44 can pick a different fusion variant; the shipped checkpoint stays the primary seed-42 validation winner.",
+            "",
+            f"## Held-out FiWi test ({payload.get('fiwi_images', 149)} images)",
+            "",
+            "| Model | CC | NSS | AUC-Judd | SIM | KL-Divergence |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for model_name, scores in table.items():
+        lines.append(
+            "| {name} | {CC:.4f} | {NSS:.4f} | {AUC:.4f} | {SIM:.4f} | {KL:.4f} |".format(
+                name=model_name,
+                CC=scores["CC"],
+                NSS=scores["NSS"],
+                AUC=scores["AUC-Judd"],
+                SIM=scores["SIM"],
+                KL=scores["KL-Divergence"],
+            )
+        )
+
+    no_pretrain = payload.get("no_pretrain_fiwi") or {}
+    no_pretrain_sel = _load_json(RESULTS / "selection_no_pretrain.json") or {}
+    no_pretrain_val = no_pretrain_sel.get("val_scores") or {}
+    pretrained_val = selection.get("val_scores") or {}
+    if no_pretrain:
+        lines.extend(
+            [
+                "",
+                "## RQ2 no-pretrain ablation (seed 42)",
+                "",
+                "| Model | Pretrain val CC | No-pretrain val CC | Pretrain FiWi CC | No-pretrain FiWi CC |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for name, scores in no_pretrain.items():
+            p_val = pretrained_val.get(name)
+            n_val = no_pretrain_val.get(name)
+            pretrained = table.get(name, {}).get("CC")
+            lines.append(
+                "| {name} | {pv} | {nv} | {pf} | {nf:.4f} |".format(
+                    name=name,
+                    pv=f"{p_val:.4f}" if p_val is not None else "—",
+                    nv=f"{n_val:.4f}" if n_val is not None else "—",
+                    pf=f"{pretrained:.4f}" if pretrained is not None else "—",
+                    nf=scores["CC"],
+                )
+            )
+        lines.append("")
+        lines.append(
+            "SALICON pretraining is judged on UEyes validation. FiWi is reported only after that comparison."
+        )
+
+    seed_summary = payload.get("seed_summary_val_cc") or {}
+    if seed_summary:
+        lines.extend(
+            [
+                "",
+                "## Repeated seeds (UEyes val CC, mean ± std)",
+                "",
+                "| Model | n | Mean val CC | Std |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for name, row in seed_summary.items():
+            lines.append(
+                f"| {name} | {row['n']} | {row['mean']:.4f} | {row['std']:.4f} |"
+            )
+
+    seed_fiwi_summary = payload.get("seed_summary_fiwi_cc") or {}
+    if seed_fiwi_summary:
+        lines.extend(
+            [
+                "",
+                "## Repeated seeds (held-out FiWi CC, report only)",
+                "",
+                "| Model | n | Mean FiWi CC | Std |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for name, row in seed_fiwi_summary.items():
+            lines.append(
+                f"| {name} | {row['n']} | {row['mean']:.4f} | {row['std']:.4f} |"
+            )
+
+    lines.extend(
+        [
+            "",
+            "Commands:",
+            "",
+            "```bash",
+            "python -m src.train --seeds 42,43,44",
+            "python -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,attention",
+            "python -m src.evaluate",
+            "```",
+            "",
+            "See `results/experiment_protocol.json`, `results/hparams_justification.md`, and `results/overfitting.json`.",
+            "",
+        ]
+    )
+    (RESULTS / "RESULTS.md").write_text("\n".join(lines), encoding="utf-8")
+
+
 def select_from_validation(history_path: Path, selection_path: Path) -> tuple[str, dict]:
     """Pick the multimodal winner from UEyes validation CC, never from FiWi."""
     if selection_path.exists():
@@ -187,15 +352,76 @@ def main() -> None:
         raise RuntimeError(f"Missing checkpoint for selected model: {source}")
     payload = torch.load(source, map_location="cpu", weights_only=False)
     torch.save(payload, MODELS_DIR / "best_multimodal_model.pth")
+
+    no_pretrain = {}
+    ablation_dir = MODELS_DIR / "no_pretrain"
+    if ablation_dir.exists():
+        for name in ("resnet_only", "concat", "attention"):
+            path = ablation_dir / f"{name}.pth"
+            if path.exists():
+                print("evaluating FiWi no-pretrain", name)
+                no_pretrain[name] = score_checkpoint(path, fiwi, device)
+                print(name, {key: round(value, 4) for key, value in no_pretrain[name].items()})
+
+    seed_fiwi: dict[str, dict] = {}
+    nopretrain_seed_fiwi: dict[str, dict] = {}
+    runs_dir = RESULTS / "runs"
+    if runs_dir.exists():
+        for run_dir in sorted(runs_dir.glob("pretrain_seed*")):
+            seed = run_dir.name.replace("pretrain_seed", "")
+            seed_fiwi.setdefault(seed, {})
+            for name in ("concat", "attention"):
+                path = run_dir / "models" / f"{name}.pth"
+                if path.exists():
+                    print("evaluating FiWi", run_dir.name, name)
+                    seed_fiwi[seed][name] = score_checkpoint(path, fiwi, device)
+        for run_dir in sorted(runs_dir.glob("nopretrain_seed*")):
+            seed = run_dir.name.replace("nopretrain_seed", "")
+            nopretrain_seed_fiwi.setdefault(seed, {})
+            for name in ("resnet_only", "concat", "attention"):
+                path = run_dir / "models" / f"{name}.pth"
+                if path.exists():
+                    print("evaluating FiWi", run_dir.name, name)
+                    nopretrain_seed_fiwi[seed][name] = score_checkpoint(path, fiwi, device)
+
+    def _mean_std(values: list[float]) -> dict[str, float]:
+        array = np.array(values, dtype=np.float64)
+        return {
+            "mean": float(array.mean()),
+            "std": float(array.std(ddof=1)) if len(array) > 1 else 0.0,
+            "n": int(len(array)),
+        }
+
+    seed_summary = {}
+    for name in ("concat", "attention"):
+        scores = [seed_fiwi[seed][name]["CC"] for seed in seed_fiwi if name in seed_fiwi[seed]]
+        if scores:
+            seed_summary[name] = _mean_std(scores)
+
+    seed_summary_val = {}
+    pretrain_summary = _load_json(RESULTS / "seed_summary_pretrain.json") or {}
+    for name, row in (pretrain_summary.get("aggregate_val_cc") or {}).items():
+        seed_summary_val[name] = {
+            "n": row["n"],
+            "mean": row["mean_val_cc"],
+            "std": row["std_val_cc"],
+        }
+
     metrics_payload = {
         "fiwi": table,
         "best_model": best_name,
         "selection_metric": "ueyes_val_cc",
         "selection": selection,
         "fiwi_images": int(len(fiwi)),
+        "no_pretrain_fiwi": no_pretrain,
+        "seed_fiwi": seed_fiwi,
+        "nopretrain_seed_fiwi": nopretrain_seed_fiwi,
+        "seed_summary_fiwi_cc": seed_summary,
+        "seed_summary_val_cc": seed_summary_val,
         "note": "best_model was selected on UEyes validation; FiWi scores are held-out test results only.",
     }
     (RESULTS / "metrics.json").write_text(json.dumps(metrics_payload, indent=2), encoding="utf-8")
+    write_results_markdown(metrics_payload)
     plot_metrics(table, FIGURES / "fiwi_metrics.png")
     plot_history(FIGURES / "training_curves.png")
     model, device, *_ = load_checkpoint(MODELS_DIR / "best_multimodal_model.pth", device)

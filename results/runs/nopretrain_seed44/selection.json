@@ -1,0 +1,12 @@
+{
+  "seed": 44,
+  "no_pretrain": true,
+  "selected_model": "attention",
+  "selection_metric": "ueyes_val_cc",
+  "val_scores": {
+    "resnet_only": 0.6101067189762689,
+    "concat": 0.6089948262806888,
+    "attention": 0.6189435071505215
+  },
+  "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing."
+}

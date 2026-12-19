@@ -1,30 +1,39 @@
 {
-  "status": "protocol_ready_code_merged",
+  "status": "completed",
   "commands": {
     "repeated_seeds_with_pretrain": "python -m src.train --seeds 42,43,44",
     "no_pretrain_rq2": "python -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,attention",
     "evaluate_held_out_fiwi": "python -m src.evaluate"
   },
-  "current_single_seed": {
+  "selection_rule": "Primary shipped model is the seed-42 UEyes validation CC winner. FiWi is held-out reporting only.",
+  "primary_seed42": {
     "seed": 42,
     "selected_on_ueyes_val": "concat",
     "ueyes_val_cc": {
-      "resnet_only": 0.6311767060518368,
-      "mlp_only": 0.3229641286455437,
-      "transformer_only": 0.3185231160035757,
-      "vit_only": 0.35153785272968796,
-      "concat": 0.6436488523019194,
-      "attention": 0.6383851127968871
+      "resnet_only": 0.6260690265668194,
+      "mlp_only": 0.31451876937833345,
+      "transformer_only": 0.31769062599782893,
+      "vit_only": 0.3925224855261758,
+      "concat": 0.6392388884618654,
+      "attention": 0.6307886555683128
     },
     "fiwi_cc_held_out": {
       "center_bias": 0.18167419995620324,
-      "resnet_only": 0.279287210753839,
-      "mlp_only": 0.15327466717689295,
-      "transformer_only": 0.15681808683298462,
-      "vit_only": 0.16524419619668873,
-      "concat": 0.3146363007741415,
-      "attention": 0.30366935910755766
+      "resnet_only": 0.3116930460172511,
+      "mlp_only": 0.16085613781615388,
+      "transformer_only": 0.14623145839344948,
+      "vit_only": 0.19380901408028461,
+      "concat": 0.31092772083490383,
+      "attention": 0.3130396229721696
     }
   },
-  "limitation": "This environment has no UEyes/SALICON processed data, so multi-seed and no-pretrain re-training could not be executed here. The training CLI now supports both experiments."
+  "repeated_seeds_val_cc": {
+    "concat": {"mean": 0.6356504959560249, "std": 0.0031347442273748113, "n": 3},
+    "attention": {"mean": 0.637068025781252, "std": 0.005701979065579753, "n": 3}
+  },
+  "no_pretrain_seed42_val_cc": {
+    "resnet_only": 0.6086470497147278,
+    "concat": 0.6059763252725142,
+    "attention": 0.6148461761484125
+  }
 }

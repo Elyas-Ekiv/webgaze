@@ -1,0 +1,29 @@
+{
+  "resnet_only": {
+    "epochs_run": 5,
+    "best_epoch": 3,
+    "best_val_cc": 0.6086470497147278,
+    "final_train_loss": 1.2247633155370723,
+    "final_val_loss": 1.5266870840175732,
+    "final_overfit_gap": 0.30192376848050095,
+    "note": "val loss rising above train loss suggests mild overfitting; early stopping keeps the best validation checkpoint."
+  },
+  "concat": {
+    "epochs_run": 6,
+    "best_epoch": 4,
+    "best_val_cc": 0.6059763252725142,
+    "final_train_loss": 1.2106854061170809,
+    "final_val_loss": 1.5476162981342625,
+    "final_overfit_gap": 0.3369308920171816,
+    "note": "val loss rising above train loss suggests mild overfitting; early stopping keeps the best validation checkpoint."
+  },
+  "attention": {
+    "epochs_run": 6,
+    "best_epoch": 6,
+    "best_val_cc": 0.6148461761484125,
+    "final_train_loss": 1.2174086343346304,
+    "final_val_loss": 1.5373727212081085,
+    "final_overfit_gap": 0.3199640868734781,
+    "note": "val loss rising above train loss suggests mild overfitting; early stopping keeps the best validation checkpoint."
+  }
+}

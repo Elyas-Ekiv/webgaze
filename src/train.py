@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import random
 import shutil
 from pathlib import Path
@@ -153,18 +154,64 @@ def copy_matching(destination, source_state: dict) -> None:
     print(f"transferred {transferred} tensors")
 
 
+def _cpu_name() -> str:
+    if os.name == "nt":
+        try:
+            import winreg
+
+            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+            name, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+            winreg.CloseKey(key)
+            return str(name).strip()
+        except Exception:
+            pass
+    return platform.processor() or platform.machine()
+
+
+def _ram_gb() -> float | None:
+    try:
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        status = MemoryStatus()
+        status.dwLength = ctypes.sizeof(MemoryStatus)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+        return round(status.ullTotalPhys / (1024**3), 2)
+    except Exception:
+        return None
+
+
 def describe_hardware(device: torch.device) -> dict:
     info = {
+        "os": f"{platform.system()} {platform.release()}",
+        "python": platform.python_version(),
+        "cpu": _cpu_name(),
+        "cpu_logical_processors": os.cpu_count(),
+        "ram_gb": _ram_gb(),
         "torch": torch.__version__,
         "device": str(device),
         "cuda_available": torch.cuda.is_available(),
         "gpu_name": None,
         "gpu_memory_gb": None,
+        "peak_allocated_gb": None,
     }
     if device.type == "cuda":
         info["gpu_name"] = torch.cuda.get_device_name(0)
         props = torch.cuda.get_device_properties(0)
         info["gpu_memory_gb"] = round(props.total_memory / (1024**3), 2)
+        torch.cuda.reset_peak_memory_stats()
     return info
 
 
@@ -174,7 +221,13 @@ def overfitting_summary(history: list[dict]) -> dict:
         by_model.setdefault(row["model"], []).append(row)
     summary = {}
     for name, rows in by_model.items():
-        best = max(rows, key=lambda item: item.get("CC", -1e9))
+        best = rows[0]
+        best_cc = float(best.get("CC", -1e9))
+        for row in rows[1:]:
+            cc = float(row.get("CC", -1e9))
+            if cc > best_cc + 1e-4:
+                best = row
+                best_cc = cc
         last = rows[-1]
         summary[name] = {
             "epochs_run": len(rows),
@@ -201,7 +254,7 @@ def write_hparams_justification(path: Path, args: argparse.Namespace, hardware: 
 | Setting | Value | Why |
 | --- | --- | --- |
 | Input size | 384×216 | Fixed 16:9 webpage-like tensor for ResNet/U-Net |
-| Batch size | {args.batch_size} | Fits ResNet-18 multimodal training in ~6–8 GB VRAM |
+| Batch size | {args.batch_size} | Fits this ResNet-18 multimodal setup; measured peak allocated VRAM is recorded in hardware.json |
 | Optimizer | Adam | Stable for saliency KL+CC losses |
 | Learning rate | {DEFAULT_LR} | Standard fine-tune rate; avoids wiping ImageNet/SALICON features |
 | Weight decay | {DEFAULT_WEIGHT_DECAY} | Light regularization against overlay memorization |
@@ -209,8 +262,8 @@ def write_hparams_justification(path: Path, args: argparse.Namespace, hardware: 
 | Fine-tune epochs | {args.epochs_finetune} | Enough for UEyes webpage adaptation with early stopping |
 | Early stopping | patience={args.patience} on val CC | Stops when validation correlation stalls; restores best epoch |
 | Gradient clip | max-norm 1.0 | Prevents KL spikes from breaking fusion runs |
-| Seeds | {args.seeds} | Repeated runs for mean±std stability (RQ robustness) |
-| No-pretrain | {args.no_pretrain} | Ablation for RQ2 (SALICON pretraining contribution) |
+| Seeds | {args.seeds or args.seed} | Repeated runs for mean±std stability (RQ robustness) |
+| No-pretrain ablation | `--no-pretrain` run | Measures SALICON contribution for RQ2 without overwriting the main checkpoints |
 
 ## Hardware (this run)
 
@@ -223,6 +276,36 @@ def write_hparams_justification(path: Path, args: argparse.Namespace, hardware: 
 Model selection uses **UEyes validation CC only**. FiWi remains a held-out final test and is never used to pick the winner.
 """
     path.write_text(text, encoding="utf-8")
+
+
+def completed_run(out_dir: Path, args: argparse.Namespace) -> dict | None:
+    selection_path = out_dir / "selection.json"
+    models_dir = out_dir / "models"
+    if not selection_path.exists():
+        return None
+    needed = [name.strip() for name in args.models.split(",") if name.strip()]
+    if not args.no_pretrain:
+        needed.append("resnet_pretrain")
+    needed.append("best_multimodal_model")
+    if any(not (models_dir / f"{name}.pth").exists() for name in needed):
+        return None
+    if not (out_dir / "history.json").exists() or not (out_dir / "overfitting.json").exists():
+        return None
+    return json.loads(selection_path.read_text(encoding="utf-8"))
+
+
+def merge_hardware(current: dict) -> dict:
+    path = RESULTS / "hardware.json"
+    if not path.exists():
+        return current
+    try:
+        previous = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return current
+    peaks = [value for value in (previous.get("peak_allocated_gb"), current.get("peak_allocated_gb")) if value is not None]
+    merged = {**previous, **current}
+    merged["peak_allocated_gb"] = max(peaks) if peaks else None
+    return merged
 
 
 def run_once(
@@ -380,6 +463,7 @@ def main() -> None:
     RESULTS.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     (RESULTS / "dataset_stats.json").write_text(json.dumps(dataset_stats, indent=2), encoding="utf-8")
+    hardware = merge_hardware(hardware)
     (RESULTS / "hardware.json").write_text(json.dumps(hardware, indent=2), encoding="utf-8")
     write_hparams_justification(RESULTS / "hparams_justification.md", args, hardware)
 
@@ -387,15 +471,31 @@ def main() -> None:
     seed_summaries = []
     for seed in seeds:
         run_dir = RESULTS / "runs" / f"{tag}_seed{seed}"
-        summary = run_once(args, seed, device, loaders, run_dir)
+        summary = completed_run(run_dir, args)
+        if summary is not None:
+            print(f"[seed {seed}] reusing completed {tag} run at {run_dir}")
+            history = json.loads((run_dir / "history.json").read_text(encoding="utf-8"))
+            (run_dir / "overfitting.json").write_text(
+                json.dumps(overfitting_summary(history), indent=2),
+                encoding="utf-8",
+            )
+        else:
+            summary = run_once(args, seed, device, loaders, run_dir)
         seed_summaries.append(summary)
-        # Primary/default artifacts come from the first seed for evaluate/demo continuity.
-        if seed == seeds[0]:
+        # Primary/default artifacts come from the first pretrained seed for evaluate/demo continuity.
+        if seed == seeds[0] and not args.no_pretrain:
             for name in list(Path(run_dir / "models").glob("*.pth")):
                 shutil.copy(name, MODELS_DIR / name.name)
             shutil.copy(run_dir / "history.json", RESULTS / "history.json")
             shutil.copy(run_dir / "selection.json", RESULTS / "selection.json")
             shutil.copy(run_dir / "overfitting.json", RESULTS / "overfitting.json")
+        elif seed == seeds[0] and args.no_pretrain:
+            ablation_dir = MODELS_DIR / "no_pretrain"
+            ablation_dir.mkdir(parents=True, exist_ok=True)
+            for name in list(Path(run_dir / "models").glob("*.pth")):
+                shutil.copy(name, ablation_dir / name.name)
+            shutil.copy(run_dir / "history.json", RESULTS / "history_no_pretrain.json")
+            shutil.copy(run_dir / "selection.json", RESULTS / "selection_no_pretrain.json")
 
     # Aggregate repeated seeds for RQ robustness reporting.
     by_model: dict[str, list[float]] = {}
@@ -411,6 +511,11 @@ def main() -> None:
         }
         for name, scores in by_model.items()
     }
+    if device.type == "cuda":
+        hardware["peak_allocated_gb"] = round(torch.cuda.max_memory_allocated() / (1024**3), 2)
+        hardware = merge_hardware(hardware)
+        (RESULTS / "hardware.json").write_text(json.dumps(hardware, indent=2), encoding="utf-8")
+        write_hparams_justification(RESULTS / "hparams_justification.md", args, hardware)
     (RESULTS / f"seed_summary_{tag}.json").write_text(
         json.dumps(
             {

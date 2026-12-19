@@ -6,18 +6,24 @@
 | --- | --- |
 | UEyes webpage screenshots | **495** |
 | UEyes train / val / test | **346 / 74 / 75** (70% / 15% / 15%, seed 42) |
+| SALICON train / val used | **10000 / 400** |
 | FiWi held-out test | **149** |
-| Training hardware (intended) | NVIDIA CUDA GPU ≥8 GB VRAM, ≥16 GB RAM, ~100 GB disk |
+| Training OS | Windows 11 |
+| CPU | AMD Ryzen 7 7800X3D (16 logical processors) |
+| RAM | 15.11 GB |
+| GPU | NVIDIA GeForce RTX 5070, 11.91 GB VRAM |
+| Peak allocated VRAM | 0.78 GB |
+| PyTorch | 2.11.0+cu128 |
 | Demo hardware | CPU, 2 vCPU, 4–8 GB RAM |
 
 Artifacts: `results/dataset_stats.json`, `results/hardware.json`.
 
 ## Model selection no longer uses FiWi
 
-- **Before:** `src/evaluate.py` picked concat vs attention by FiWi CC (test leakage into selection).
-- **Now:** winner is chosen by **UEyes validation CC** (`results/selection.json`).
+- Winner is chosen by **UEyes validation CC** (`results/selection.json`).
 - FiWi is used only for final held-out reporting.
-- On the existing run, validation still selects **`concat`** (val CC 0.6436 > attention 0.6384).
+- Primary seed 42 selects **`concat`** (val CC 0.6392 > attention 0.6308).
+- Held-out FiWi CC for that checkpoint is 0.3109. Attention scored 0.3130 on FiWi, but FiWi was not used to change the winner.
 
 ## RQ2 no-pretraining + repeated seeds
 
@@ -27,14 +33,26 @@ python -m src.train --no-pretrain --seeds 42,43,44 --models resnet_only,concat,a
 python -m src.evaluate
 ```
 
-These commands are implemented in `src/train.py`. Full multi-seed / no-pretrain tables need the local SALICON+UEyes processed data (not present in the cloud agent VM). Protocol: `results/experiment_protocol.json`.
+Repeated-seed UEyes val CC:
+
+| Model | Mean | Std |
+| --- | --- | --- |
+| concat | 0.6357 | 0.0031 |
+| attention | 0.6371 | 0.0057 |
+
+Seed 42 selected concat. Seeds 43 and 44 selected attention. The shipped checkpoint remains the primary seed-42 validation winner.
+
+No-pretrain seed-42 UEyes val CC: resnet_only 0.6086, concat 0.6060, attention 0.6148. Pretraining raised validation CC for all three models. Full tables: `results/seed_summary_pretrain.json`, `results/seed_summary_nopretrain.json`, `results/metrics.json`.
 
 ## Hyperparameters, early stopping, overfitting
 
 - Early stopping on validation CC (patience=2), restore best epoch.
 - Logged overfitting gap (`val_loss - train_loss`) in history + `results/overfitting.json`.
+- On the primary run, concat peaked at epoch 2 (val CC 0.6392) and stopped at epoch 4 after the train/val gap widened.
 - Written justification: `results/hparams_justification.md` and Chapter 4.5 table.
 
 ## Website-only uploads
 
-Uploaded images are checked by `src/data/website_gate.py` (aspect ratio, UI edge structure, layout region count). Non-website photos are rejected with HTTP 400 before prediction.
+Uploaded images are checked by `src/data/website_gate.py` (aspect ratio, axis-aligned layout, page bands / whitespace, layout regions). Non-website photos are rejected with HTTP 400 before prediction.
+
+Calibration on this machine: UEyes webpage screenshots 475/495 accepted, FiWi 145/149 accepted, SALICON natural photos 49/400 accepted, synthetic noise/face/landscape rejected.

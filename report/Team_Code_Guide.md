@@ -446,24 +446,24 @@ Up to **48** regions; unused slots are masked out so the Transformer ignores the
 | Model | CC | NSS | AUC-Judd | SIM | KL |
 | --- | --- | --- | --- | --- | --- |
 | center_bias | 0.182 | 0.595 | 0.673 | 0.242 | 2.165 |
-| resnet_only | 0.279 | 0.960 | 0.761 | 0.287 | 1.772 |
-| mlp_only | 0.153 | 0.501 | 0.630 | 0.199 | 2.000 |
-| transformer_only | 0.157 | 0.514 | 0.637 | 0.209 | 1.970 |
-| vit_only | 0.165 | 0.540 | 0.654 | 0.201 | 1.993 |
-| **concat (best)** | **0.315** | **1.090** | **0.775** | **0.297** | **1.658** |
-| attention | 0.304 | 1.055 | 0.760 | 0.296 | 1.761 |
+| resnet_only | 0.312 | 1.075 | 0.768 | 0.284 | 1.684 |
+| mlp_only | 0.161 | 0.526 | 0.644 | 0.203 | 1.986 |
+| transformer_only | 0.146 | 0.473 | 0.625 | 0.207 | 1.985 |
+| vit_only | 0.194 | 0.647 | 0.684 | 0.217 | 1.924 |
+| **concat (val-selected)** | **0.311** | **1.075** | **0.771** | **0.285** | **1.678** |
+| attention | 0.313 | 1.085 | 0.768 | 0.283 | 1.683 |
 
-**Claim you can defend:** multimodal fusion beats visual-only ResNet on held-out FiWi under this setup.
+**Claim you can defend:** the shipped model is chosen on UEyes validation CC, then scored on held-out FiWi. Concat won seed-42 validation; FiWi CC is close across concat, attention, and ResNet-only.
 
 ---
 
 ## 8. Common evaluation Q&A
 
 **Q: What is your accuracy?**  
-A: Saliency doesn’t use classification accuracy. We report CC / NSS / AUC-Judd / SIM / KL. Best AUC-Judd ≈ **0.775**, CC ≈ **0.315**.
+A: Saliency doesn’t use classification accuracy. We report CC / NSS / AUC-Judd / SIM / KL. The val-selected concat checkpoint has AUC-Judd ≈ **0.771** and CC ≈ **0.311**.
 
 **Q: Why multimodal?**  
-A: Webpages have structure. Visual-only models miss layout cues. Our concat model beats `resnet_only`.
+A: Webpages have structure. Visual-only models miss layout cues. On this retrain, concat won UEyes validation; FiWi CC for concat and ResNet-only is essentially tied, so we do not claim a FiWi win that the held-out scores do not show.
 
 **Q: Do you use real HTML in training?**  
 A: Feature schema matches DOM fields. Training screenshots use estimated regions (image-to-DOM). Live URL inference uses real DOM boxes from Playwright.
@@ -493,7 +493,7 @@ A: `uvicorn app.main:app --host 127.0.0.1 --port 8000` (Anaconda Python + `playw
 
 Everyone should still know the 60-second pitch:
 
-> Dual-branch saliency for webpages: ResNet on the screenshot, transformer on layout/DOM regions, concat/attention fusion, U-Net heatmap. Pretrain SALICON → fine-tune UEyes webpages → test FiWi. Best model concat, CC 0.315 / AUC-Judd 0.775 on 149 pages, better than ResNet-only.
+> Dual-branch saliency for webpages: ResNet on the screenshot, transformer on layout/DOM regions, concat/attention fusion, U-Net heatmap. Pretrain SALICON → fine-tune UEyes webpages → select on UEyes validation → test FiWi. Seed-42 validation selected concat, CC 0.311 / AUC-Judd 0.771 on 149 held-out pages.
 
 ---
 

@@ -1,14 +1,15 @@
 {
+  "seed": 42,
+  "no_pretrain": false,
   "selected_model": "concat",
   "selection_metric": "ueyes_val_cc",
   "val_scores": {
-    "resnet_only": 0.6311767060518368,
-    "mlp_only": 0.3229641286455437,
-    "transformer_only": 0.3185231160035757,
-    "vit_only": 0.35153785272968796,
-    "concat": 0.6436488523019194,
-    "attention": 0.6383851127968871
+    "resnet_only": 0.6260690265668194,
+    "mlp_only": 0.31451876937833345,
+    "transformer_only": 0.31769062599782893,
+    "vit_only": 0.3925224855261758,
+    "concat": 0.6392388884618654,
+    "attention": 0.6307886555683128
   },
-  "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing.",
-  "derived_from": "results/history.json (existing training run)"
+  "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing."
 }

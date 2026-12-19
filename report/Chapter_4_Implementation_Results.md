@@ -34,7 +34,10 @@ The shipped model is the best multimodal fusion variant (**concat**), saved as `
 | Image / data tools | OpenCV, NumPy, Pandas, Pillow, SciPy |
 | Reporting | Matplotlib, Seaborn, python-docx |
 | Deployment | Docker / Dokploy (`Dockerfile`, `docker-compose.yml`) |
-| OS (dev) | Windows 10 |
+| OS (dev) | Windows 11 |
+| CPU | AMD Ryzen 7 7800X3D, 16 logical processors |
+| RAM | 15.11 GB |
+| GPU | NVIDIA GeForce RTX 5070, 11.91 GB VRAM |
 | Demo URL | `http://127.0.0.1:8000` |
 
 Key packages are listed in `requirements.txt`. Torch is installed separately (CUDA wheel locally; CPU wheel in the Docker image).
@@ -130,7 +133,7 @@ Training script: `src/train.py`.
 | Optimizer | Adam | Stable for KL + CC saliency losses |
 | Learning rate | 1e-4 | Fine-tune rate that preserves pretrained visual features |
 | Weight decay | 1e-5 | Light regularization against memorizing overlays |
-| Batch size | 8 | Fits ResNet-18 multimodal training in ~6–8 GB VRAM |
+| Batch size | 8 | Fits this ResNet-18 multimodal setup; measured peak allocated VRAM was 0.78 GB |
 | Pretrain epochs (SALICON) | 2 | Visual encoder converges quickly on SALICON |
 | Fine-tune epochs (UEyes) | 6 (`vit_only`: 4) | Enough for webpage adaptation with early stopping |
 | Early stopping | patience 2 on val CC | Stops when validation correlation stalls; restores best weights |
@@ -139,13 +142,13 @@ Training script: `src/train.py`.
 
 CLI overrides: `--epochs-pretrain`, `--epochs-finetune`, `--batch-size`, `--seed`, `--seeds`, `--patience`, `--no-pretrain`, `--models`.
 
-**Training hardware (intended / reported):**
+**Training hardware (logged on this run):**
 
 | Role | Spec |
 | --- | --- |
-| Training | NVIDIA CUDA GPU (PyTorch CUDA wheel; README uses `cu128`), **≥8 GB VRAM**, **≥16 GB RAM**, **~100 GB** disk for datasets |
+| Training | Windows 11, AMD Ryzen 7 7800X3D, 15.11 GB RAM, NVIDIA GeForce RTX 5070 with 11.91 GB VRAM, PyTorch 2.11.0+cu128 |
+| Peak allocated VRAM | 0.78 GB (`results/hardware.json`) |
 | Demo / Dokploy | CPU container is enough: **2 vCPU**, **4–8 GB RAM**, **~20 GB** disk |
-| Exact card | Not persisted in older `results/`; current runs write `results/hardware.json` automatically |
 
 **Overfitting analysis:** each epoch logs `train_loss`, `val_loss`, and `overfit_gap`. The best validation-CC checkpoint is kept. See `results/overfitting.json`.
 
@@ -171,7 +174,7 @@ The interactive prototype is a FastAPI app under `app/`.
 2. Enter a URL → Playwright captures screenshot + DOM → same prediction path  
 3. Try a random bundled sample page (`/api/sample`)  
 
-**Upload gate:** screenshot uploads must look like website UIs (layout edges + DOM-like regions). Photos and non-page images are rejected with a clear 400 error (`src/data/website_gate.py`).
+**Upload gate:** screenshot uploads must look like website UIs (axis-aligned layout, page bands or whitespace, layout regions). Photos and non-page images are rejected with a clear 400 error (`src/data/website_gate.py`). On this calibration, 475/495 UEyes webpage screenshots and 145/149 FiWi screenshots were accepted, while 49/400 SALICON photos were accepted.
 
 Docker deployment exposes port **8000** and serves `uvicorn app.main:app`.
 
@@ -194,7 +197,7 @@ Docker deployment exposes port **8000** and serves `uvicorn app.main:app`.
 
 Evaluation script: `src/evaluate.py` → `results/metrics.json`, figures, and RESULTS notes.
 
-**Current single-seed selection (from `results/history.json`):** `concat` wins on UEyes val CC (**0.6436**) over `attention` (**0.6384**). FiWi is used only afterward for held-out reporting.
+**Primary seed-42 selection:** `concat` wins on UEyes val CC (**0.6392**) over `attention` (**0.6308**). Across seeds 42/43/44, mean val CC is concat **0.6357 ± 0.0031** and attention **0.6371 ± 0.0057**. FiWi is used only afterward for held-out reporting. The shipped checkpoint stays the seed-42 validation winner.
 
 ---
 
@@ -205,12 +208,12 @@ On held-out **FiWi** (149 images), after **validation-based** selection, the rep
 | Model | CC | NSS | AUC-Judd | SIM | KL ↓ |
 | --- | --- | --- | --- | --- | --- |
 | center_bias | 0.182 | 0.595 | 0.673 | 0.242 | 2.165 |
-| resnet_only | 0.279 | 0.960 | 0.761 | 0.287 | 1.772 |
-| mlp_only | 0.153 | 0.501 | 0.630 | 0.199 | 2.000 |
-| transformer_only | 0.157 | 0.514 | 0.637 | 0.209 | 1.970 |
-| vit_only | 0.165 | 0.540 | 0.654 | 0.201 | 1.993 |
-| **concat (best)** | **0.315** | **1.090** | **0.775** | **0.297** | **1.658** |
-| attention | 0.304 | 1.055 | 0.760 | 0.296 | 1.761 |
+| resnet_only | 0.312 | 1.075 | 0.768 | 0.284 | 1.684 |
+| mlp_only | 0.161 | 0.526 | 0.644 | 0.203 | 1.986 |
+| transformer_only | 0.146 | 0.473 | 0.625 | 0.207 | 1.985 |
+| vit_only | 0.194 | 0.647 | 0.684 | 0.217 | 1.924 |
+| **concat (val-selected)** | **0.311** | **1.075** | **0.771** | **0.285** | **1.678** |
+| attention | 0.313 | 1.085 | 0.768 | 0.283 | 1.683 |
 
 Saved artifact: `models/best_multimodal_model.pth` (`best_model = concat`).
 
@@ -228,7 +231,7 @@ Saliency is not classification, so there is **no single accuracy %**. Performanc
 | **SIM** | Higher better | Distribution / histogram overlap |
 | **KL-Divergence** | Lower better | How far prediction is from the human map |
 
-**Best reported scores (concat):** CC ≈ **0.315**, NSS ≈ **1.090**, AUC-Judd ≈ **0.775**, SIM ≈ **0.297**, KL ≈ **1.658**.
+**Val-selected concat scores:** CC ≈ **0.311**, NSS ≈ **1.075**, AUC-Judd ≈ **0.771**, SIM ≈ **0.285**, KL ≈ **1.678**.
 
 ---
 
@@ -236,13 +239,14 @@ Saliency is not classification, so there is **no single accuracy %**. Performanc
 
 Key comparisons on FiWi:
 
-- **Multimodal vs visual-only:** `concat` (CC 0.315) beats `resnet_only` (CC 0.279) → layout features help.  
-- **Fusion styles:** `concat` slightly ahead of `attention` (CC 0.304).  
+- **Selection vs test:** `concat` won UEyes validation (CC 0.6392) and is the shipped model. On held-out FiWi, concat CC is **0.311**, attention **0.313**, and resnet_only **0.312**. Those FiWi numbers are reported only; they did not choose the winner.  
+- **Fusion styles:** seed 42 validation preferred concat; later seeds sometimes preferred attention. Mean val CC is close (concat 0.636, attention 0.637).  
 - **Structure-only:** `mlp_only` / `transformer_only` underperform → image appearance remains essential.  
-- **ViT baseline:** `vit_only` (CC 0.165) is weaker than ResNet under this data/compute setup.  
-- **Center bias:** All strong models beat the Gaussian center prior (CC 0.182).
+- **ViT baseline:** `vit_only` (CC 0.194) is weaker than ResNet under this data/compute setup.  
+- **Center bias:** All strong models beat the Gaussian center prior (CC 0.182).  
+- **RQ2:** skipping SALICON pretraining lowered seed-42 val CC for resnet_only, concat, and attention.
 
-**Defendable claim:** under this SALICON → UEyes → FiWi setup, multimodal fusion outperforms visual-only ResNet on held-out webpage saliency.
+**Defendable claim:** under this protocol, the fusion winner is chosen on UEyes validation, then scored on held-out FiWi. Multimodal models and ResNet-only both beat structure-only baselines and center bias.
 
 ---
 
@@ -278,11 +282,11 @@ Operational checks: `GET /api/health`, `POST /api/predict`, `GET /api/sample`. L
 
 | Item | Outcome |
 | --- | --- |
-| Best model | `concat` multimodal fusion |
+| Best model | `concat` multimodal fusion, selected on UEyes val CC |
 | Test set | FiWi, 149 images (held out) |
-| Best CC / AUC-Judd | 0.315 / 0.775 |
-| vs ResNet-only | Clear gain from structural branch |
-| vs attention fusion | Concat slightly better on FiWi CC |
+| Val-selected CC / AUC-Judd | 0.311 / 0.771 |
+| vs ResNet-only | FiWi CC is essentially tied (0.311 vs 0.312); selection did not use FiWi |
+| vs attention fusion | Concat won seed-42 validation; attention had a slightly higher seed-42 FiWi CC |
 | Deliverable | Trained weights + FastAPI WebGaze demo |
 | Data note | WebSaliency unused; SALICON + UEyes + FiWi only |
 
@@ -292,4 +296,4 @@ Overall, the implementation meets the project aim: a multimodal webpage saliency
 
 ## 4.14 Chapter Summary
 
-This chapter covered implementation and results for WebGaze. Datasets were prepared and split so FiWi remains an honest final test. Models were implemented with ResNet (and baselines), structural encoders, and concat/attention fusion, then trained with SALICON pretraining and UEyes fine-tuning. The FastAPI application exposes the best checkpoint for screenshot and live-URL demos. On FiWi, **concat** was the strongest model across the reported saliency metrics and outperformed visual-only ResNet, supporting the multimodal design choice while acknowledging layout estimation gaps and static-desktop scope limits.
+This chapter covered implementation and results for WebGaze. Datasets were prepared and split so FiWi remains an honest final test. Models were implemented with ResNet (and baselines), structural encoders, and concat/attention fusion, then trained with SALICON pretraining and UEyes fine-tuning. The FastAPI application exposes the validation-selected checkpoint for screenshot and live-URL demos. Seed 42 validation selected **concat**; FiWi scores are reported only after that choice, while acknowledging layout estimation gaps and static-desktop scope limits.

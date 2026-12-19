@@ -1,10 +1,10 @@
 {
-  "source_ueyes_webpage_images": 495,
-  "ueyes_webpage_total": 495,
+  "salicon_train": 10000,
+  "salicon_val": 400,
   "ueyes_webpage_train": 346,
   "ueyes_webpage_val": 74,
   "ueyes_webpage_test": 75,
-  "fiwi_test": 149,
-  "split_policy": "UEyes webpage-only 70%/15%/15% with sklearn train_test_split seed=42",
-  "note": "UEyes provides 495 webpage screenshots (Jiang et al., CHI 2023). Counts are the exact 70/15/15 partition for N=495, seed=42."
+  "ueyes_webpage_total": 495,
+  "split_policy": "UEyes webpage-only 70%/15%/15% (sklearn, seed 42 in preprocess)",
+  "source_ueyes_webpage_images": 495
 }

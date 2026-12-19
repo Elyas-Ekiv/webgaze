@@ -1,17 +1,13 @@
 {
-  "training_intent": "NVIDIA CUDA GPU via PyTorch CUDA wheel (README uses cu128)",
-  "demo_deploy": "CPU Docker image (Dokploy)",
-  "recommended_training_min": {
-    "vram_gb": 8,
-    "ram_gb": 16,
-    "disk_gb": 100,
-    "cpu_cores": 6
-  },
-  "recommended_demo_min": {
-    "vram_gb": 0,
-    "ram_gb": 4,
-    "disk_gb": 20,
-    "cpu_cores": 2
-  },
-  "logged_in_repo": "Exact GPU model was not persisted in results/; training artifacts assume CUDA-capable hardware."
+  "os": "Windows 11",
+  "python": "3.14.6",
+  "cpu": "AMD Ryzen 7 7800X3D 8-Core Processor",
+  "cpu_logical_processors": 16,
+  "ram_gb": 15.11,
+  "torch": "2.11.0+cu128",
+  "device": "cuda",
+  "cuda_available": true,
+  "gpu_name": "NVIDIA GeForce RTX 5070",
+  "gpu_memory_gb": 11.91,
+  "peak_allocated_gb": 0.78
 }

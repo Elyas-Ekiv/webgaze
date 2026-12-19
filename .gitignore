@@ -11,6 +11,11 @@ data/explain_api.json
 models/*.pth
 models/*.pt
 models/archive_pre_unet/
+models/no_pretrain/
+models/seeds/
+results/runs/**/models/
+results/runs/**/*.pth
+results/reject_photo.png
 
 playwright-report/
 .playwright/

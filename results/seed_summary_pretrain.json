@@ -1,0 +1,118 @@
+{
+  "tag": "pretrain",
+  "seeds": [
+    42,
+    43,
+    44
+  ],
+  "runs": [
+    {
+      "seed": 42,
+      "no_pretrain": false,
+      "selected_model": "concat",
+      "selection_metric": "ueyes_val_cc",
+      "val_scores": {
+        "resnet_only": 0.6260690265668194,
+        "mlp_only": 0.31451876937833345,
+        "transformer_only": 0.31769062599782893,
+        "vit_only": 0.3925224855261758,
+        "concat": 0.6392388884618654,
+        "attention": 0.6307886555683128
+      },
+      "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing."
+    },
+    {
+      "seed": 43,
+      "no_pretrain": false,
+      "selected_model": "attention",
+      "selection_metric": "ueyes_val_cc",
+      "val_scores": {
+        "resnet_only": 0.6345508620580567,
+        "mlp_only": 0.32384232293369497,
+        "transformer_only": 0.3093545918152666,
+        "vit_only": 0.3710648213731145,
+        "concat": 0.6342676399382875,
+        "attention": 0.6419222655123832
+      },
+      "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing."
+    },
+    {
+      "seed": 44,
+      "no_pretrain": false,
+      "selected_model": "attention",
+      "selection_metric": "ueyes_val_cc",
+      "val_scores": {
+        "resnet_only": 0.6364399300507884,
+        "mlp_only": 0.32413684462812625,
+        "transformer_only": 0.3208703242911159,
+        "vit_only": 0.38419655734073416,
+        "concat": 0.6334449594679217,
+        "attention": 0.63849315626306
+      },
+      "note": "Winner chosen on UEyes validation only; FiWi is reserved for final testing."
+    }
+  ],
+  "aggregate_val_cc": {
+    "resnet_only": {
+      "n": 3,
+      "mean_val_cc": 0.6323532728918881,
+      "std_val_cc": 0.005523672544231405,
+      "scores": [
+        0.6260690265668194,
+        0.6345508620580567,
+        0.6364399300507884
+      ]
+    },
+    "mlp_only": {
+      "n": 3,
+      "mean_val_cc": 0.32083264564671826,
+      "std_val_cc": 0.005469959863333276,
+      "scores": [
+        0.31451876937833345,
+        0.32384232293369497,
+        0.32413684462812625
+      ]
+    },
+    "transformer_only": {
+      "n": 3,
+      "mean_val_cc": 0.31597184736807044,
+      "std_val_cc": 0.005947156765835114,
+      "scores": [
+        0.31769062599782893,
+        0.3093545918152666,
+        0.3208703242911159
+      ]
+    },
+    "vit_only": {
+      "n": 3,
+      "mean_val_cc": 0.3825946214133415,
+      "std_val_cc": 0.010818155423314867,
+      "scores": [
+        0.3925224855261758,
+        0.3710648213731145,
+        0.38419655734073416
+      ]
+    },
+    "concat": {
+      "n": 3,
+      "mean_val_cc": 0.6356504959560249,
+      "std_val_cc": 0.0031347442273748113,
+      "scores": [
+        0.6392388884618654,
+        0.6342676399382875,
+        0.6334449594679217
+      ]
+    },
+    "attention": {
+      "n": 3,
+      "mean_val_cc": 0.637068025781252,
+      "std_val_cc": 0.005701979065579753,
+      "scores": [
+        0.6307886555683128,
+        0.6419222655123832,
+        0.63849315626306
+      ]
+    }
+  },
+  "selection_rule": "per-seed winner by UEyes validation CC; FiWi unused for selection"
+}

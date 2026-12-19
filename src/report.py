@@ -82,31 +82,13 @@ def _page_break_before(anchor: Paragraph) -> None:
 
 
 def _write_results_md(destination: Path, best: str, fiwi_images: int, table: dict) -> None:
+    from src.evaluate import write_results_markdown
+
+    payload = json.loads((RESULTS / "metrics.json").read_text(encoding="utf-8"))
+    write_results_markdown(payload)
     summary = ROOT / "results" / "RESULTS.md"
-    lines = [
-        "# Experimental results",
-        "",
-        f"Best multimodal checkpoint: `{best}`",
-        "",
-        f"FiWi images: {fiwi_images}",
-        "",
-        "| Model | CC | NSS | AUC-Judd | SIM | KL-Divergence |",
-        "| --- | --- | --- | --- | --- | --- |",
-    ]
-    for model_name, scores in table.items():
-        lines.append(
-            "| {name} | {CC:.4f} | {NSS:.4f} | {AUC:.4f} | {SIM:.4f} | {KL:.4f} |".format(
-                name=model_name,
-                CC=scores["CC"],
-                NSS=scores["NSS"],
-                AUC=scores["AUC-Judd"],
-                SIM=scores["SIM"],
-                KL=scores["KL-Divergence"],
-            )
-        )
-    lines.append("")
-    lines.append(f"Report: `{destination}`")
-    summary.write_text("\n".join(lines), encoding="utf-8")
+    existing = summary.read_text(encoding="utf-8").rstrip()
+    summary.write_text(existing + f"\n\nReport: `{destination}`\n", encoding="utf-8")
 
 
 def insert_implementation_chapter(doc: Document, payload: dict) -> None:
@@ -257,9 +239,10 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
     _add_heading_before(anchor, "7.10 Comparative Results", 2)
     _add_body_before(
         anchor,
-        f"Multimodal concat (CC {best_scores['CC']:.4f}) outperforms screenshot-only ResNet "
-        f"(CC {visual_scores.get('CC', 0):.4f}), showing that layout features help on FiWi. "
-        f"Concat also slightly outperforms attention fusion (CC {attention.get('CC', 0):.4f}). "
+        f"The validation-selected model is {best} (FiWi CC {best_scores['CC']:.4f}). "
+        f"Screenshot-only ResNet reached FiWi CC {visual_scores.get('CC', 0):.4f}; "
+        f"attention fusion reached FiWi CC {attention.get('CC', 0):.4f}. "
+        "Fusion ranking is decided on UEyes validation, not on these held-out FiWi scores. "
         "Structure-only models score much lower, confirming that appearance remains essential. "
         f"All strong models beat the center-bias baseline (CC {center.get('CC', 0):.4f}).",
     )
@@ -287,7 +270,7 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
         anchor,
         f"Best model: {best}. Test set: FiWi ({payload['fiwi_images']} held-out images). "
         f"Best CC / AUC-Judd: {best_scores['CC']:.4f} / {best_scores['AUC-Judd']:.4f}. "
-        "Multimodal fusion beats ResNet-only. WebSaliency was not used. Deliverables include trained "
+        "The winner is chosen on UEyes validation CC. WebSaliency was not used. Deliverables include trained "
         "weights, metrics/figures under results/, and the FastAPI WebGaze demo.",
     )
 
@@ -296,9 +279,8 @@ def insert_implementation_chapter(doc: Document, payload: dict) -> None:
         anchor,
         "This chapter documented implementation and results for the multimodal webpage saliency system. "
         "Datasets and preprocessing from earlier chapters were used with SALICON pretraining and UEyes "
-        "fine-tuning. On FiWi, concat fusion was the strongest model across the reported metrics and "
-        "outperformed visual-only ResNet, supporting the multimodal design while acknowledging layout "
-        "estimation gaps and static-desktop scope limits.",
+        "fine-tuning. The shipped fusion model was selected on UEyes validation CC, then scored on held-out "
+        "FiWi, while acknowledging layout estimation gaps and static-desktop scope limits.",
     )
 
 
